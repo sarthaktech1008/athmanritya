@@ -29,8 +29,11 @@ const MIGRATE_ALL_PAID = ['2026-10'];
 function migrate_run() {
   const ss = sheets_open();
   const tz = util_tz();
+  // The "_import" tab if there is one, else IMPORT_GRID from api/ImportData.gs
+  // (git-ignored; clasp pushes it), made from Fees.xlsx on the owner's computer.
   const src = ss.getSheetByName(MIGRATE_TAB);
-  if (!src) throw new Error('No "' + MIGRATE_TAB + '" tab. Copy Fees.xlsx Sheet1 in and name it ' + MIGRATE_TAB + '.');
+  const hasGrid = typeof IMPORT_GRID !== 'undefined' && Array.isArray(IMPORT_GRID) && IMPORT_GRID.length;
+  if (!src && !hasGrid) throw new Error('No "' + MIGRATE_TAB + '" tab and no api/ImportData.gs. Copy Fees.xlsx Sheet1 in and name it ' + MIGRATE_TAB + '.');
 
   const tables = records_readAll(ss);
   if (tables.students.rows.length) {
@@ -38,7 +41,8 @@ function migrate_run() {
   }
   const existing = records_toJson(tables, tz).classes;
 
-  const values = src.getDataRange().getValues();
+  const values = src ? src.getDataRange().getValues() : IMPORT_GRID;
+  console.log('Reading from ' + (src ? 'the ' + MIGRATE_TAB + ' tab' : 'api/ImportData.gs'));
   const months = [];
   for (let c = 1; c < values[0].length; c++) {
     const v = values[0][c];
@@ -97,7 +101,7 @@ function migrate_run() {
   console.log('Imported ' + req.students.length + ' students and ' + req.payments.length + ' payments into ' +
     (existing.length + req.classes.length) + ' classes.');
   warnings.forEach(function (w) { console.warn(w); });
-  console.log('Now delete the "' + MIGRATE_TAB + '" tab.');
+  if (src) console.log('Now delete the "' + MIGRATE_TAB + '" tab.');
 }
 
 /** The app class an import heading means, creating one if nothing matches. */

@@ -9,3 +9,5 @@ node_modules/
 
 # Group invite links: pushed to Apps Script by clasp, never committed
 api/Private.gs
+# The Fees.xlsx grid for migrate_run (real student names): never committed
+api/ImportData.gs
