@@ -4,11 +4,12 @@ import { renderToday, renderFees, renderClasses, renderClass, renderStudent, ren
 import { renderClassForm, renderStudentForm, renderPaymentForm, renderTemplates, renderTemplateForm } from './forms.js';
 import { renderGroupMessage, renderStudentMessage } from './message.js';
 import { renderTeachers, renderTeacherForm, renderCoverForm } from './teachers.js';
+import { renderCalendar } from './calendar.js';
 import { esc } from './format.js';
 
 // The app's version. Small fixes 1.0.1, small features 1.1.0.
 // Shown in the menu; bump it together with CACHE_VERSION in sw.js.
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -69,7 +70,7 @@ function route() {
   const { parts, query } = parseHash();
   const [view = 'today', a, b, c] = parts;
   document.body.classList.toggle('in-form', BAR_VIEWS.has(view));
-  const tab = { today: 'today', fees: 'fees', classes: 'classes', class: 'classes', student: 'classes' }[view] || '';
+  const tab = { today: 'today', calendar: 'calendar', fees: 'fees', classes: 'classes', class: 'classes', student: 'classes' }[view] || '';
   nav.querySelectorAll('a').forEach((x) => x.classList.toggle('active', x.dataset.view === tab));
   closeDrawer();
 
@@ -90,7 +91,8 @@ function route() {
     case 'teachers': return renderTeachers();
     case 'teacher-new': return renderTeacherForm();
     case 'teacher-edit': return renderTeacherForm(a);
-    case 'cover': return renderCoverForm({ classId: a });
+    case 'calendar': return renderCalendar(/^\d{4}-\d{2}$/.test(a || '') ? a : undefined, /^\d{4}-\d{2}-\d{2}$/.test(b || '') ? b : '');
+    case 'cover': return renderCoverForm({ classId: a, date: query.get('date'), time: query.get('time') });
     case 'cover-edit': return renderCoverForm({ coverId: a });
     case 'template': return renderTemplateForm(a);
     case 'template-new': return renderTemplateForm();

@@ -76,35 +76,41 @@ function classOf(student) {
 
 // ---------- Today ----------
 
-/** Every scheduled slot on a date: group classes (with any cover), and individual students. */
-function slotsOn(date) {
+/**
+ * Every class on a date, from the weekly timetables: group classes (with any
+ * cover), and individual students taught at home. A class's "no class" months
+ * are skipped, and a student only appears in months they are enrolled.
+ */
+export function slotsOn(date) {
   const day = weekdayOf(new Date(`${date}T12:00:00`));
-  const now = thisMonth();
+  const month = date.slice(0, 7);
   const out = [];
   for (const c of store.listClasses({ includeInactive: false })) {
+    if (monthsOff(c).includes(month)) continue;
     if (c.kind !== 'individual') {
       for (const s of parseSchedule(c.schedule)) {
         if (s.day !== day) continue;
         const cover = coverFor(c.class_id, date, s.start);
-        out.push({ ...s, title: c.name, sub: c.place, cover: cover ? teacherName(cover) : '', href: `#/class/${c.class_id}` });
+        out.push({ ...s, title: c.name, sub: c.place, classId: c.class_id, cover: cover ? teacherName(cover) : '', href: `#/class/${c.class_id}` });
       }
     }
     for (const st of store.studentsOf(c.class_id)) {
-      if (!isEnrolled(st, now)) continue;
+      if (!isEnrolled(st, month)) continue;
       for (const s of parseSchedule(st.schedule)) {
-        if (s.day === day) out.push({ ...s, title: st.name, sub: st.address || c.name, href: `#/student/${st.student_id}` });
+        if (s.day === day) out.push({ ...s, title: st.name, sub: st.address || c.name, classId: c.class_id, href: `#/student/${st.student_id}` });
       }
     }
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));
 }
 
-function slotList(slots) {
+/** The day's classes as a list. coverLinks adds "Ask another teacher" to group classes not yet covered. */
+export function slotList(slots, { coverLinks = false, date = '' } = {}) {
   return `<ul class="agenda">${slots.map((s) => `
     <li><a href="${s.href}">
       <span class="time">${esc(slotTime(s))}</span>
       <span class="what"><strong>${esc(s.title)}</strong>${s.sub ? `<span class="hint">${esc(s.sub)}</span>` : ''}${s.cover ? `<span class="cover-tag">Taken by ${esc(s.cover)}</span>` : ''}</span>
-    </a></li>`).join('')}</ul>`;
+    </a>${coverLinks && !s.cover && s.href.startsWith('#/class/') ? `<a class="ask-cover" href="#/cover/${s.classId}?date=${date}&time=${s.start}">Ask another teacher</a>` : ''}</li>`).join('')}</ul>`;
 }
 
 /** { paid, due, total, collected, dueAmount } for a class in a month. */
@@ -160,7 +166,7 @@ export function renderToday() {
     <h2 class="page-title">${esc(d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>
     <section>
       <h3 class="section">Today's classes</h3>
-      ${slots.length ? slotList(slots) : `<p class="empty small">${anySchedule ? 'No classes today.' : 'No class timings yet. Add them in each class (Classes → a class → Edit).'}</p>`}
+      ${slots.length ? slotList(slots, { coverLinks: true, date: todayDate }) : `<p class="empty small">${anySchedule ? 'No classes today.' : 'No class timings yet. Add them in each class (Classes → a class → Edit).'}</p>`}
     </section>
     <section>
       <h3 class="section">Fees · ${esc(monthLong(month))}</h3>

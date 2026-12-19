@@ -121,14 +121,14 @@ function nextClassDate(cls) {
   return todayIso();
 }
 
-/** #/cover/<classId>  or  #/cover-edit/<coverId> */
-export function renderCoverForm({ classId, coverId }) {
+/** #/cover/<classId>[?date=&time=]  or  #/cover-edit/<coverId> */
+export function renderCoverForm({ classId, coverId, date, time }) {
   const existing = coverId ? store.get('covers', coverId) : null;
   if (coverId && !existing) return render('<p class="empty">That cover is not on this phone.</p>');
   const classes = store.listClasses({ includeInactive: false }).filter((c) => c.kind !== 'individual');
   const teachers = store.listTeachers();
   const c0 = store.get('classes', existing?.class_id || classId) || classes[0];
-  const date0 = existing?.date || nextClassDate(c0);
+  const date0 = existing?.date || (/^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : nextClassDate(c0));
   const templates = store.listTemplates('teacher');
   const template = templates[0]?.text
     || 'Namaste {teacher} 🙏\nCould you please take my class ({class}) on {date} at {time}?\nPlace: {place}\nPlease let me know. Thank you!';
@@ -184,7 +184,7 @@ export function renderCoverForm({ classId, coverId }) {
   });
 
   const form = document.querySelector('main form');
-  fillTimes(form, existing?.start_time);
+  fillTimes(form, existing?.start_time ?? time);
   refreshText(form);
 
   /** The time choices: that weekday's slots for the class, else whole day. */

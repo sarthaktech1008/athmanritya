@@ -156,6 +156,21 @@ await snap('teachers');
 await go('#/fees');
 assert(/your share/i.test(await text()), 'Fees shows your share (ABC keeps part of the fee)');
 
+// The class calendar, drawn from the timetables.
+await go('#/calendar/2026-12/2026-12-21');
+await snap('calendar');
+const pills = await js(`[...document.querySelectorAll('.cell:not(.other) .pill')].length`);
+assert(pills >= 20, `calendar shows the month's classes (${pills} pills)`);
+assert(/Malhar/.test(await js(`document.querySelector('.day-agenda').innerText`)), 'Monday 21 Dec lists Malhar');
+assert(/taken by riya/i.test(await js(`document.querySelector('.day-agenda').innerText`)), 'the cover shows on that day');
+await js(`document.querySelector('.cell[data-date="2026-12-22"]').click()`);
+await sleep(300);
+assert(/ABC/.test(await js(`document.querySelector('.day-agenda').innerText`)) && (await js(`document.querySelectorAll('.day-agenda .agenda > li').length`)) >= 2, 'Tuesday lists both ABC classes');
+await snap('calendar-tuesday');
+await go('#/calendar/2026-10');
+const octMalhar = await js(`[...document.querySelectorAll('.cell:not(.other) .pill')].filter(p => p.textContent === 'Malhar').length`);
+assert(octMalhar === 0, 'no Malhar classes in a "no class" month');
+
 if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; } else console.log('no page errors');
 ws.close();
 chrome.kill();

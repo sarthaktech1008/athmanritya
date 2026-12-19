@@ -5,7 +5,7 @@
 // BUMP CACHE_VERSION ON EVERY DEPLOY (it follows APP_VERSION in app.js).
 // Cache-first means the phone keeps serving the old files until this string
 // changes. Forget, and a shipped fix never reaches her phone.
-const CACHE_VERSION = 'v1.0.0';
+const CACHE_VERSION = 'v1.1.0';
 const CACHE = `nritya-shell-${CACHE_VERSION}`;
 
 // Every file the app needs to start. A missing module here means the app
@@ -20,6 +20,7 @@ const SHELL = [
   './forms.js',
   './message.js',
   './teachers.js',
+  './calendar.js',
   './fees.js',
   './format.js',
   './manifest.webmanifest',

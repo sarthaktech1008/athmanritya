@@ -26,6 +26,7 @@ What it does, and nothing beyond it:
 | 7 | WhatsApp a class group | Pick a template, fill it in, send it to WhatsApp, and pick the group there |
 | 8 | WhatsApp a student | Opens their own chat with the reminder already typed |
 | 9 | Your share | ABC pays her ₹700 of each ₹1,200 fee. A class's `my_share` shows what she keeps |
+| 11 | Class calendar | A month grid drawn from the weekly timetables (no per-date data). One colour per class, covers marked, "no class" months empty. Tap a day for its classes and "Ask another teacher" |
 | 10 | Alternate teachers | Name and number. "Ask another teacher" hands one class session to them and opens WhatsApp with the request typed. Today shows "Taken by …" |
 
 Out of scope, deliberately: attendance, automated or scheduled messages, the WhatsApp Business API, invoices or receipts, online payments, student logins, Google Calendar.

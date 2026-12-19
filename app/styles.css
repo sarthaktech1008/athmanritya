@@ -256,3 +256,36 @@ body.in-form .app-main { padding-bottom: calc(100px + env(safe-area-inset-bottom
 .chip-choice[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .inline-field { display: flex; align-items: center; gap: 10px; }
 .inline-field select { margin-top: 0; flex: 1; }
+
+/* ----- class calendar ----- */
+.calendar { overflow: hidden; }
+.cal-head { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cal-head h2 { flex: 1; margin: 0; text-align: center; font-size: 1.2rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-top: 10px; touch-action: pan-y; will-change: transform; }
+.cal-grid .wd { text-align: center; font-size: 0.75rem; color: var(--muted); padding-bottom: 4px; }
+.cell {
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px;
+  min-height: 72px; padding: 4px 2px; border-radius: 8px; font-weight: 400;
+  background: var(--card); color: var(--fg); border: 1px solid var(--line); overflow: hidden;
+}
+.cell.other { background: transparent; color: var(--muted); border-color: transparent; opacity: 0.6; }
+.cell .num { font-size: 0.85rem; text-align: center; font-weight: 600; }
+.cell.today .num { color: var(--on-accent); background: var(--accent); border-radius: 10px; align-self: center; min-width: 24px; }
+.cell.selected { border: 2px solid var(--accent); background: var(--accent-soft); }
+.pill {
+  display: block; font-size: 0.62rem; line-height: 1.35; padding: 1px 3px; border-radius: 4px;
+  background: var(--c); color: #fff; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pill.covered { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+.cell .more { font-size: 0.65rem; color: var(--muted); text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.dot.covered { background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn); }
+.agenda li { display: grid; gap: 4px; }
+.agenda li { position: relative; }
+.agenda a.ask-cover {
+  position: absolute; right: 8px; bottom: 6px; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px;
+  border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.8rem; font-weight: 700;
+}
+.agenda li:has(.ask-cover) > a:first-child { padding-bottom: 42px; }
