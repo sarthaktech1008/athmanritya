@@ -17,7 +17,7 @@ const SETUP_TIMEZONE = 'Asia/Kolkata';
 // my_share: what she keeps per student per month when the venue takes a cut
 // (ABC: ₹700 of ₹1,200). Blank means she keeps the whole fee.
 const SETUP_CLASSES = [
-  { name: 'Malhar - Odissi dance class', kind: 'batch', monthly_fee: 500, schedule: 'Mon 17:30, Thu 17:30' },
+  { name: 'Malhar - Odissi dance class', kind: 'batch', monthly_fee: 500, schedule: 'Mon 17:30-18:30, Thu 17:30-18:30' },
   { name: 'ABC Class Batch 2', kind: 'batch', monthly_fee: 1200, my_share: 700,
     schedule: 'Tue 17:30-18:30, Tue 18:30-19:30, Fri 17:30-18:30, Fri 18:30-19:30' },
   { name: 'CRRI', kind: 'batch' },

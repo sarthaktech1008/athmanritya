@@ -30,7 +30,15 @@ function makeSheet(name, registry) {
           return range;
         },
         clearContent() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = ''; return range; },
-        setNumberFormat() { return range; }, setDataValidation() { return range; }, setFontWeight() { return range; },
+        setNumberFormat() { return range; },
+        // Like Sheets: a checkbox rule turns every empty cell in the range into an unticked FALSE.
+        setDataValidation(rule) {
+          if (rule && rule.checkbox) for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
+            while (grid.length <= r - 1 + i) grid.push([]);
+            if (cell(r - 1 + i, c - 1 + j) === '') grid[r - 1 + i][c - 1 + j] = false;
+          }
+          return range;
+        }, setFontWeight() { return range; },
       };
       return range;
     },
@@ -56,7 +64,7 @@ function load(apiDir = path.join(__dirname, '..', 'api')) {
     SpreadsheetApp: {
       openById: () => { if (!created) throw new Error('no such sheet'); return ss; },
       create: () => { created = true; makeSheet('Sheet1', sheets); return ss; },
-      newDataValidation: () => { const b = { requireValueInList: () => b, setAllowInvalid: () => b, requireCheckbox: () => b, build: () => ({}) }; return b; },
+      newDataValidation: () => { const b = { requireValueInList: () => b, setAllowInvalid: () => b, requireCheckbox: () => { b.checkbox = true; return b; }, build: () => ({ checkbox: !!b.checkbox }) }; return b; },
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType() { return this; }, getContent: () => s }) },

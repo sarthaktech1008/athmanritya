@@ -69,9 +69,11 @@ function sheets_readTable(sheet, required) {
   (required || []).forEach(function (name) {
     if (!(name in map)) throw new Error('The "' + sheet.getName() + '" tab has no "' + name + '" column. Run setupProject().');
   });
-  // Drop fully blank rows (left behind when someone clears a row by hand).
+  // Drop blank rows (left behind when someone clears a row by hand). An unticked
+  // checkbox reads as FALSE, and the "active" column has one on every row, so a
+  // row holding nothing but FALSE is blank too.
   const rows = values.slice(1).filter(function (row) {
-    return row.some(function (v) { return v !== '' && v !== null; });
+    return row.some(function (v) { return v !== '' && v !== null && v !== false; });
   });
   return { sheet: sheet, map: map, width: width, rows: rows, count: values.length - 1 };
 }

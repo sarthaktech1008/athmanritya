@@ -20,7 +20,7 @@ test('setup seeds four classes and templates, and is idempotent', (h) => {
   assert.equal(res.classes[3].kind, 'individual');
   assert.equal(res.templates.length, 5);
   assert.equal(res.classes[0].monthly_fee, 500);
-  assert.equal(res.classes[0].schedule, 'Mon 17:30, Thu 17:30');
+  assert.equal(res.classes[0].schedule, 'Mon 17:30-18:30, Thu 17:30-18:30');
   assert.equal(res.classes[1].my_share, 700);
   assert.equal(res.classes[2].monthly_fee, '', 'unknown fee stays blank');
   assert.ok(h.sheets['Fees grid']);
@@ -198,6 +198,45 @@ test('migration from an _import tab', (h) => {
   assert.equal(res.payments.find((p) => p.student_id === by['Kid Five'].student_id && p.month === '2026-10').amount, '', 'a new class has no fee yet');
   assert.ok(h.ctx._warnings.some((w) => /\?\?/.test(w)));
   assert.throws(() => h.ctx.migrate_run(), /runs once/);
+});
+
+test('repair_run fixes a register set up with the checkbox bug', (h) => {
+  // The live state: Classes holds id-only rows with an unticked checkbox, and the
+  // import's bare "Malhar" and "ABC" classes; fee payments have no amount.
+  const sh = h.sheets.Classes;
+  const hd = header(sh);
+  const row = (o) => hd.map((k) => (k in o ? o[k] : ''));
+  const junk = Array.from({ length: 5 }, () => row({ class_id: id(), active: false }));
+  const malhar = id(), abc = id();
+  const real = [row({ class_id: malhar, name: 'Malhar', kind: 'batch', active: true, sort: 1000 }),
+    row({ class_id: abc, name: 'ABC', kind: 'batch', active: true, sort: 1001 })];
+  sh.getRange(2, 1, 4, hd.length).clearContent();
+  sh.getRange(2, 1, 7, hd.length).setValues(junk.concat(real));
+  const s1 = id(), s2 = id(), p1 = id(), p2 = id(), p3 = id();
+  const res0 = h.post({ op: 'push', passcode: 'own',
+    students: [{ student_id: s1, name: 'Kid M', class_id: malhar, start_month: '2026-07' },
+      { student_id: s2, name: 'Kid A', class_id: abc, start_month: '2026-07' }],
+    payments: [{ payment_id: p1, student_id: s1, month: '2026-07', kind: 'fee', amount: '' },
+      { payment_id: p2, student_id: s2, month: '2026-07', kind: 'fee', amount: '' },
+      { payment_id: p3, student_id: s2, month: '2026-07', kind: 'admission', amount: '' }] });
+  assert.equal(res0.classes.length, 7);
+
+  h.ctx.repair_run();
+  h.ctx.repair_run(); // a second run changes nothing
+  const res = h.post({ op: 'pull', passcode: 'own' });
+  assert.deepEqual(res.classes.map((c) => c.name), ['Malhar - Odissi dance class', 'ABC Class Batch 2', 'CRRI', 'Individual students']);
+  const m = res.classes.find((c) => c.class_id === malhar), a = res.classes.find((c) => c.class_id === abc);
+  assert.equal(m.monthly_fee, 500);
+  assert.equal(m.schedule, 'Mon 17:30-18:30, Thu 17:30-18:30');
+  assert.equal(a.monthly_fee, 1200);
+  assert.equal(a.my_share, 700);
+  assert.equal(a.schedule, 'Tue 17:30-18:30, Tue 18:30-19:30, Fri 17:30-18:30, Fri 18:30-19:30');
+  assert.equal(res.classes[3].kind, 'individual');
+  const amt = (pid) => res.payments.find((p) => p.payment_id === pid).amount;
+  assert.equal(amt(p1), 500);
+  assert.equal(amt(p2), 1200);
+  assert.equal(amt(p3), '', 'admission amount stays unknown');
+  assert.deepEqual(col(h.sheets.Students, 'class_name').sort(), ['ABC Class Batch 2', 'Malhar - Odissi dance class']);
 });
 
 console.log(`\n${passed} passed`);
