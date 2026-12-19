@@ -1,10 +1,10 @@
 // The class calendar: a month grid drawn from each class's weekly timetable
-// (and individual students' own timings), with covers marked. Nothing is
-// stored per date except covers; the timetable repeats every week.
-// Tap a day for its classes; swipe or ‹ › to change month.
+// (and individual students' own timings), plus one-off changes (extra, moved
+// and cancelled classes) and covers. Tap a day for its classes, tap a class to
+// move, cancel or hand it over; swipe or ‹ › to change month.
 
 import * as store from './store.js';
-import { render, slotsOn, slotList } from './views.js';
+import { render, slotsOn, classesOn, slotList } from './views.js';
 import { esc, todayIso, thisMonth, monthAdd, monthLong, dateLong } from './format.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -44,8 +44,8 @@ export function renderCalendar(month = thisMonth(), selected = '') {
     const d = new Date(start);
     d.setDate(start.getDate() + i);
     const key = iso(d);
-    const slots = slotsOn(key);
-    const pills = slots.slice(0, MAX_PILLS).map((s) => `<span class="pill${s.cover ? ' covered' : ''}" style="--c:${colours[s.classId] || COLOURS[0]}">${esc(short(s.title))}</span>`).join('');
+    const slots = classesOn(key);
+    const pills = slots.slice(0, MAX_PILLS).map((s) => `<span class="pill${s.cover ? ' covered' : ''}${s.state ? ' changed' : ''}" style="--c:${colours[s.classId] || COLOURS[0]}">${esc(short(s.title))}</span>`).join('');
     const more = slots.length > MAX_PILLS ? `<span class="more">+${slots.length - MAX_PILLS}</span>` : '';
     cells.push(`<button type="button" class="cell${d.getMonth() !== m - 1 ? ' other' : ''}${key === today ? ' today' : ''}${key === selected ? ' selected' : ''}"
         data-date="${key}" aria-label="${esc(dateLong(key))}${slots.length ? `, ${slots.length} class${slots.length > 1 ? 'es' : ''}` : ''}">
@@ -72,8 +72,9 @@ export function renderCalendar(month = thisMonth(), selected = '') {
       <div class="legend">${legend}<span class="legend-item"><span class="dot covered"></span>Another teacher</span></div>
     </div>
     <section class="day-agenda">
-      <h3 class="section">${esc(dateLong(selected))}${selected === today ? ' · today' : ''}</h3>
-      ${daySlots.length ? slotList(daySlots, { coverLinks: selected >= today, date: selected }) : '<p class="empty small">No classes.</p>'}
+      <div class="page-head"><h3 class="section">${esc(dateLong(selected))}${selected === today ? ' · today' : ''}</h3>
+        <a class="button secondary small" href="#/session-new?k=extra&d=${selected}">+ Add a class</a></div>
+      ${daySlots.length ? `${slotList(daySlots)}<p class="hint">Tap a class to move it, cancel it or ask another teacher.</p>` : '<p class="empty small">No classes.</p>'}
     </section>
   `, {
     click(e) {

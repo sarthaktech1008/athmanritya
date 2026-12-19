@@ -24,6 +24,7 @@ export const TYPES = {
   payments: 'payment_id',
   teachers: 'teacher_id',
   covers: 'cover_id',
+  sessions: 'session_id',
   templates: 'template_id',
 };
 const TYPE_NAMES = Object.keys(TYPES);
@@ -152,6 +153,15 @@ export function listCovers({ classId, teacherId, from } = {}) {
   return list('covers')
     .filter((c) => (!classId || c.class_id === classId) && (!teacherId || c.teacher_id === teacherId) && (!from || c.date >= from))
     .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
+}
+
+/** One-off timetable changes, by date order. Matches the new date or, for cancel/move, the original one. */
+export function listSessions({ classId, studentId, from } = {}) {
+  const when = (x) => (x.change === 'cancel' ? x.from_date : x.date) || '';
+  return list('sessions')
+    .filter((x) => (!classId || x.class_id === classId) && (!studentId || x.student_id === studentId)
+      && (!from || when(x) >= from || (x.from_date || '') >= from))
+    .sort((a, b) => (when(a) + (a.start_time || a.from_time)).localeCompare(when(b) + (b.start_time || b.from_time)));
 }
 
 export function paymentsOf(studentId) {

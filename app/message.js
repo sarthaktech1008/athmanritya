@@ -23,9 +23,9 @@ async function copy(text) {
   }
 }
 
-function composer({ title, backHref, templates, chosen, values, monthPicker, month, buttons, note }) {
-  const tpl = templates.find((t) => t.template_id === chosen);
-  const text = tpl ? fillTemplate(tpl.text, values) : '';
+function composer({ title, backHref, templates, chosen, values, monthPicker, month, buttons, note, preset }) {
+  const tpl = preset ? null : templates.find((t) => t.template_id === chosen);
+  const text = preset || (tpl ? fillTemplate(tpl.text, values) : '');
   const months = [-1, 0, 1].map((n) => monthAdd(thisMonth(), n));
   return `
     <a class="back" href="${backHref}">‹ Back</a>
@@ -53,13 +53,15 @@ export function renderGroupMessage(classId, query) {
   const templates = store.listTemplates('group');
   let chosen = query.get('t') ?? templates[0]?.template_id ?? '';
   let month = query.get('m') || thisMonth();
+  // ?text= : a ready message (a class cancelled or moved), until she picks a template.
+  let preset = query.get('text') || '';
 
   const draw = () => {
     const values = { class: c.name, month: monthLong(month), fee: rupees(c.monthly_fee) };
     render(composer({
       title: `Message · ${c.name}`,
       backHref: `#/class/${classId}`,
-      templates, chosen, values, monthPicker: true, month,
+      templates, chosen, values, monthPicker: !preset, month, preset,
       buttons: `
         <button type="button" data-act="send">Send on WhatsApp</button>
         ${c.whatsapp_link ? '<button type="button" class="secondary" data-act="open-group">Copy, then open the group</button>' : ''}
@@ -80,6 +82,7 @@ export function renderGroupMessage(classId, query) {
     if (t) {
       if (keepEdits && !confirm('Replace the message you edited?')) return;
       chosen = t.dataset.tpl;
+      preset = '';
       keepEdits = false;
       draw();
       return;

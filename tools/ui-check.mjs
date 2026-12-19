@@ -171,6 +171,69 @@ await go('#/calendar/2026-10');
 const octMalhar = await js(`[...document.querySelectorAll('.cell:not(.other) .pill')].filter(p => p.textContent === 'Malhar').length`);
 assert(octMalhar === 0, 'no Malhar classes in a "no class" month');
 
+// Change one day's classes: move, cancel, bring back, add an extra.
+await js(`window.confirm = () => true; window.prompt = () => 'Rain'`);
+const agenda = () => js(`document.querySelector('.day-agenda').innerText`);
+await go('#/calendar/2026-12/2026-12-24');
+await js(`[...document.querySelectorAll('.day-agenda .agenda a')].find(a => /Malhar/.test(a.innerText)).click()`);
+await sleep(300);
+assert(/move to another day/i.test(await text()) && /cancel this class/i.test(await text()), 'a class opens with move and cancel');
+await snap('slot');
+await js(`[...document.querySelectorAll('main a.button')].find(a => /Move/.test(a.innerText)).click()`);
+await sleep(300);
+assert(await js(`document.querySelector('input[name=date]').value`) === '2026-12-25', 'move defaults to the next day');
+assert(await js(`document.querySelector('input[name=end_time]').value`) === '18:30', 'move keeps the class length');
+await js(`(() => { const f = document.querySelector('main form'); f.elements.date.value = '2026-12-26'; f.elements.date.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+await js(`(() => { const f = document.querySelector('main form'); f.elements.start_time.value = '10:00'; f.elements.start_time.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+assert(await js(`document.querySelector('input[name=end_time]').value`) === '11:00', 'changing the start moves the end with it');
+await snap('move-form');
+await js(`document.querySelector('main form button.save').click()`);
+await sleep(300);
+assert(/moved from/i.test(await text()) && /tell the group/i.test(await text()), 'moved class shows where from, and offers to tell the group');
+await snap('moved');
+await js(`[...document.querySelectorAll('main a.button')].find(a => /Tell the group/.test(a.innerText)).click()`);
+await sleep(300);
+assert(/moved to Saturday 26 Dec/.test(await js(`document.querySelector('textarea[name=text]').value`)), 'group message says where the class moved');
+await go('#/calendar/2026-12/2026-12-24');
+assert(/moved to 26 dec/i.test(await agenda()) && await js(`!!document.querySelector('.day-agenda li.off')`), 'the original day shows it moved away');
+assert(!(await js(`[...document.querySelectorAll('.cell[data-date="2026-12-24"] .pill')].some(p => p.textContent === 'Malhar')`)), 'no Malhar pill left on the 24th');
+assert(await js(`[...document.querySelectorAll('.cell[data-date="2026-12-26"] .pill')].some(p => p.textContent === 'Malhar')`), 'Malhar pill on the 26th');
+await snap('calendar-moved');
+
+await go('#/calendar/2026-12/2026-12-29');
+await js(`[...document.querySelectorAll('.day-agenda .agenda a')].find(a => /ABC/.test(a.innerText)).click()`);
+await sleep(300);
+await js(`document.querySelector('[data-act=cancel-class]').click()`);
+await sleep(300);
+assert(/cancelled/i.test(await text()) && /Rain/.test(await text()), 'cancelled, with the reason');
+await go('#/calendar/2026-12/2026-12-29');
+assert(/cancelled/i.test(await agenda()), 'the day lists it as cancelled');
+await snap('calendar-cancelled');
+await js(`[...document.querySelectorAll('.day-agenda .agenda li.off a')][0].click()`);
+await sleep(300);
+await js(`document.querySelector('[data-act=restore]').click()`);
+await sleep(300);
+assert(!/cancelled/i.test(await agenda()), 'brought back');
+
+await go('#/session-new?k=extra&d=2026-12-30');
+const indId = await js(`[...document.querySelectorAll('select[name=class_id] option')].find(o => /Individual/.test(o.textContent)).value`);
+await js(`(() => { const f = document.querySelector('main form'); f.elements.class_id.value = '${indId}'; f.elements.class_id.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+assert(await js(`!document.querySelector('.student-field').hidden`), 'individual class asks for the student');
+await js(`document.querySelector('main form button.save').click()`);
+await sleep(200);
+assert(/pick the student/i.test(await text()) || await js(`!!document.querySelector('.slot-facts')`), 'student required (or the only one picked)');
+if (await js(`!!document.querySelector('main form')`)) {
+  await js(`(() => { const f = document.querySelector('main form'); f.elements.student_id.value = f.elements.student_id.options[1].value; f.elements.student_id.dispatchEvent(new Event('change', { bubbles: true })); f.querySelector('button.save').click() })()`);
+  await sleep(300);
+}
+assert(/extra class/i.test(await text()) && /Home Student/.test(await text()), 'extra class for an individual student');
+await snap('extra-individual');
+await go('#/calendar/2026-12/2026-12-30');
+assert(/Home Student/.test(await agenda()), 'the extra class is on the calendar');
+await waitFor(`document.getElementById('sync-status').textContent === 'All saved'`, 'class changes synced');
+const sheet5 = await (await fetch(`${base}/__sheet`)).json();
+assert(sheet5.Sessions.filter((r) => r.some((v) => v === 'move' || v === 'extra')).length === 2, 'the move and the extra class reached the sheet; the undone cancel did not');
+
 if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; } else console.log('no page errors');
 ws.close();
 chrome.kill();

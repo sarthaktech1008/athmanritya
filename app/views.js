@@ -5,10 +5,11 @@
 import * as store from './store.js';
 import {
   esc, rupees, todayIso, thisMonth, monthAdd, monthRange, monthLabel, monthLong, monthList, dateShort,
-  weekdayOf, weekdayLong, WEEKDAYS, parseSchedule, slotTime, scheduleSummary, telHref, addDays, time12, dateLong,
+  weekdayOf, weekdayOfIso, weekdayLong, WEEKDAYS, parseSchedule, slotTime, scheduleSummary, telHref, addDays, time12, dateLong,
 } from './format.js';
 import { feeFor, statusFor, isPaid, indexPayments, dueMonths, dueAmount, monthsOff, isEnrolled, paidAmount, shareOf, hasShare } from './fees.js';
 import { coverFor, teacherName, coverRow } from './teachers.js';
+import { sessionSection } from './sessions.js';
 
 const main = () => document.getElementById('main');
 
@@ -77,40 +78,93 @@ function classOf(student) {
 // ---------- Today ----------
 
 /**
- * Every class on a date, from the weekly timetables: group classes (with any
- * cover), and individual students taught at home. A class's "no class" months
- * are skipped, and a student only appears in months they are enrolled.
+ * Every class on a date: the weekly timetables (group classes, and individual
+ * students taught at home), then that date's one-off changes. A cancelled or
+ * moved class stays in the list with off: true, so it can be brought back; an
+ * extra class, or one moved to this date, is added. A class's "no class"
+ * months are skipped, and a student only appears in months they are enrolled.
+ *
+ * Each slot: { day, start, end, date, title, sub, classId, studentId, cover,
+ * session, state: '' | 'cancelled' | 'moved' | 'moved-here' | 'extra', off, href }.
  */
 export function slotsOn(date) {
-  const day = weekdayOf(new Date(`${date}T12:00:00`));
+  const day = weekdayOfIso(date);
   const month = date.slice(0, 7);
+  const sessions = store.list('sessions');
+  const key = (classId, studentId, time) => `${classId}|${studentId || ''}|${time}`;
+  const changed = new Map();
+  for (const x of sessions) {
+    if (x.change !== 'extra' && x.from_date === date) changed.set(key(x.class_id, x.student_id, x.from_time), x);
+  }
   const out = [];
   for (const c of store.listClasses({ includeInactive: false })) {
     if (monthsOff(c).includes(month)) continue;
+    const regular = [];
     if (c.kind !== 'individual') {
       for (const s of parseSchedule(c.schedule)) {
-        if (s.day !== day) continue;
-        const cover = coverFor(c.class_id, date, s.start);
-        out.push({ ...s, title: c.name, sub: c.place, classId: c.class_id, cover: cover ? teacherName(cover) : '', href: `#/class/${c.class_id}` });
+        if (s.day === day) regular.push({ ...s, title: c.name, sub: c.place, classId: c.class_id, studentId: '' });
       }
     }
     for (const st of store.studentsOf(c.class_id)) {
       if (!isEnrolled(st, month)) continue;
       for (const s of parseSchedule(st.schedule)) {
-        if (s.day === day) out.push({ ...s, title: st.name, sub: st.address || c.name, classId: c.class_id, href: `#/student/${st.student_id}` });
+        if (s.day === day) regular.push({ ...s, title: st.name, sub: st.address || c.name, classId: c.class_id, studentId: st.student_id });
       }
     }
+    for (const s of regular) {
+      const x = changed.get(key(s.classId, s.studentId, s.start)) || null;
+      out.push({ ...s, session: x, state: x ? (x.change === 'cancel' ? 'cancelled' : 'moved') : '' });
+    }
   }
-  return out.sort((a, b) => a.start.localeCompare(b.start));
+  for (const x of sessions) {
+    if (x.change === 'cancel' || x.date !== date || !x.start_time) continue;
+    const c = store.get('classes', x.class_id);
+    const st = x.student_id ? store.get('students', x.student_id) : null;
+    if (!c || (x.student_id && !st)) continue;
+    out.push({
+      day, start: x.start_time, end: x.end_time, title: st ? st.name : c.name, sub: st ? (st.address || c.name) : c.place,
+      classId: c.class_id, studentId: x.student_id || '', session: x, state: x.change === 'move' ? 'moved-here' : 'extra',
+    });
+  }
+  for (const s of out) {
+    s.date = date;
+    s.off = s.state === 'cancelled' || s.state === 'moved';
+    const cover = !s.studentId && !s.off ? coverFor(s.classId, date, s.start) : null;
+    s.cover = cover ? teacherName(cover) : '';
+    s.href = slotHref(s);
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start) || Number(a.off) - Number(b.off));
 }
 
-/** The day's classes as a list. coverLinks adds "Ask another teacher" to group classes not yet covered. */
-export function slotList(slots, { coverLinks = false, date = '' } = {}) {
+/** The classes that actually happen on a date (cancelled and moved-away ones left out). */
+export const classesOn = (date) => slotsOn(date).filter((s) => !s.off);
+
+/** #/slot?… for one class on one date: what she can change about it. */
+export function slotHref(s) {
+  const q = new URLSearchParams({ d: s.date, c: s.classId, t: s.start });
+  if (s.studentId) q.set('s', s.studentId);
+  if (s.session) q.set('x', s.session.session_id);
+  return `#/slot?${q}`;
+}
+
+/** What a changed class says under its name. */
+export function stateText(s) {
+  const x = s.session;
+  if (s.state === 'cancelled') return 'Cancelled';
+  if (s.state === 'moved') return `Moved to ${dateShort(x.date)}${x.start_time ? `, ${time12(x.start_time)}` : ''}`;
+  if (s.state === 'moved-here') return `Moved from ${dateShort(x.from_date)}`;
+  if (s.state === 'extra') return 'Extra class';
+  return '';
+}
+
+/** The day's classes as a list; each opens its page to move, cancel or hand it over. */
+export function slotList(slots) {
   return `<ul class="agenda">${slots.map((s) => `
-    <li><a href="${s.href}">
+    <li class="${s.off ? 'off' : ''}${s.state ? ` ${s.state}` : ''}"><a href="${s.href}">
       <span class="time">${esc(slotTime(s))}</span>
-      <span class="what"><strong>${esc(s.title)}</strong>${s.sub ? `<span class="hint">${esc(s.sub)}</span>` : ''}${s.cover ? `<span class="cover-tag">Taken by ${esc(s.cover)}</span>` : ''}</span>
-    </a>${coverLinks && !s.cover && s.href.startsWith('#/class/') ? `<a class="ask-cover" href="#/cover/${s.classId}?date=${date}&time=${s.start}">Ask another teacher</a>` : ''}</li>`).join('')}</ul>`;
+      <span class="what"><strong>${esc(s.title)}</strong>${s.sub ? `<span class="hint">${esc(s.sub)}</span>` : ''}${s.state ? `<span class="state-tag">${esc(stateText(s))}</span>` : ''}${s.cover ? `<span class="cover-tag">Taken by ${esc(s.cover)}</span>` : ''}</span>
+      <span class="chev" aria-hidden="true">›</span>
+    </a></li>`).join('')}</ul>`;
 }
 
 /** { paid, due, total, collected, dueAmount } for a class in a month. */
@@ -141,7 +195,7 @@ export function renderToday() {
   const monday = addDays(todayDate, -((d.getDay() + 6) % 7));
   const weekDates = WEEKDAYS.map((_, i) => addDays(monday, i));
   const slots = slotsOn(todayDate);
-  const anySchedule = weekDates.some((w) => slotsOn(w).length);
+  const anySchedule = weekDates.some((w) => slotsOn(w).length) || store.list('sessions').length;
   const month = thisMonth();
   const idx = indexPayments(store.list('payments'));
   const classes = store.listClasses({ includeInactive: false });
@@ -165,8 +219,9 @@ export function renderToday() {
   render(loadingOr(`
     <h2 class="page-title">${esc(d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>
     <section>
-      <h3 class="section">Today's classes</h3>
-      ${slots.length ? slotList(slots, { coverLinks: true, date: todayDate }) : `<p class="empty small">${anySchedule ? 'No classes today.' : 'No class timings yet. Add them in each class (Classes → a class → Edit).'}</p>`}
+      <div class="page-head"><h3 class="section">Today's classes</h3><a class="button secondary small" href="#/session-new?k=extra&d=${todayDate}">+ Add a class</a></div>
+      ${slots.length ? slotList(slots) : `<p class="empty small">${anySchedule ? 'No classes today.' : 'No class timings yet. Add them in each class (Classes → a class → Edit).'}</p>`}
+      ${slots.length ? '<p class="hint">Tap a class to move it, cancel it or ask another teacher.</p>' : ''}
     </section>
     <section>
       <h3 class="section">Fees · ${esc(monthLong(month))}</h3>
@@ -311,9 +366,11 @@ export function renderClass(id) {
     <div class="actions two">
       ${individual ? '' : `<a class="button" href="#/message/${id}">💬 Message group</a>`}
       ${individual ? '' : `<a class="button secondary" href="#/cover/${id}">🙋 Ask another teacher</a>`}
+      <a class="button secondary" href="#/session-new?k=extra&c=${id}">+ Add a class</a>
       <a class="button secondary" href="#/class-edit/${id}">Edit class</a>
     </div>
     ${(() => { const cv = store.listCovers({ classId: id, from: todayIso() }); return cv.length ? `<h3 class="section">Taken by another teacher</h3><ul class="students">${cv.map(coverRow).join('')}</ul>` : ''; })()}
+    ${sessionSection(individual ? 'Classes coming up' : 'Changes coming up', store.listSessions({ classId: id, from: todayIso() }))}
     <div class="page-head"><h3 class="section">Students (${current.length})</h3><a class="button secondary small" href="#/student-new/${id}">+ Add student</a></div>
     <ul class="students">${current.map(row).join('') || '<li class="empty small">No students yet.</li>'}</ul>
     ${past.length ? `<details class="past"><summary>Past students (${past.length})</summary><ul class="students">${past.map((s) => `
@@ -371,6 +428,8 @@ export function renderStudent(id) {
       ${s.phone ? `<a class="button" href="${esc(telHref(s.phone))}">📞 Call</a><a class="button secondary" href="#/message-student/${id}">💬 WhatsApp</a>`
     : `<a class="button secondary" href="#/student-edit/${id}">+ Add phone number</a>`}
     </div>
+    ${c?.kind === 'individual' ? `<div class="page-head"><h3 class="section">Classes</h3><a class="button secondary small" href="#/session-new?k=extra&c=${s.class_id}&s=${id}">+ Add a class</a></div>
+      ${sessionSection('', store.listSessions({ studentId: id, from: todayIso() })) || '<p class="hint">No classes coming up. Add each class you go for.</p>'}` : ''}
     <section class="dues ${owed.length ? 'owing' : 'clear'}">
       ${owed.length
     ? `<p><strong>${owed.length} month${owed.length > 1 ? 's' : ''} due</strong>: ${esc(monthList(owed))}${amount !== '' ? ` · <strong>${esc(rupees(amount))}</strong>` : ''}</p>

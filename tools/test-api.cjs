@@ -239,4 +239,41 @@ test('repair_run fixes a register set up with the checkbox bug', (h) => {
   assert.deepEqual(col(h.sheets.Students, 'class_name').sort(), ['ABC Class Batch 2', 'Malhar - Odissi dance class']);
 });
 
+test('class changes: extra, cancel, move; the tab is made on first use', (h) => {
+  delete h.sheets.Sessions; // a register set up before class changes existed
+  const res0 = h.post({ op: 'pull', passcode: 'usr' });
+  assert.ok(h.sheets.Sessions, 'Sessions tab created on first sync');
+  const [malhar, , , indiv] = res0.classes;
+  const sid = id(), extra = id(), cancel = id(), move = id(), home = id();
+  const res = h.post({ op: 'push', passcode: 'usr',
+    students: [{ student_id: sid, name: 'Home Kid', class_id: indiv.class_id, start_month: '2026-12' }],
+    sessions: [
+      { session_id: extra, change: 'extra', class_id: malhar.class_id, student_id: '', date: '2026-12-20', start_time: '10:00', end_time: '11:00' },
+      { session_id: cancel, change: 'cancel', class_id: malhar.class_id, from_date: '2026-12-21', from_time: '17:30' },
+      { session_id: move, change: 'move', class_id: malhar.class_id, from_date: '2026-12-24', from_time: '17:30', date: '2026-12-26', start_time: '17:30', end_time: '18:30' },
+      { session_id: home, change: 'extra', class_id: indiv.class_id, student_id: sid, date: '2026-12-22', start_time: '16:00', end_time: '17:00' },
+    ] });
+  assert.deepEqual(res.rejected, []);
+  assert.equal(res.sessions.length, 4);
+  const m = res.sessions.find((x) => x.session_id === move);
+  assert.equal(m.from_date, '2026-12-24');
+  assert.equal(m.date, '2026-12-26');
+  assert.equal(m.student_id, '');
+  assert.deepEqual(col(h.sheets.Sessions, 'student_name').filter(Boolean), ['Home Kid']);
+  assert.ok(col(h.sheets.Sessions, 'class_name').includes(malhar.name));
+
+  const bad = h.post({ op: 'push', passcode: 'usr', sessions: [{ session_id: id(), change: 'later', class_id: malhar.class_id, student_id: 'zz' }] });
+  assert.equal(bad.rejected.length, 1);
+  assert.equal(bad.sessions.length, 4);
+
+  // The owner deletes the student: their classes go with them.
+  const after = h.post({ op: 'push', passcode: 'own', deleted: { students: [sid] } });
+  assert.equal(after.sessions.length, 3);
+  // A class with class changes cannot be deleted.
+  const del = h.post({ op: 'push', passcode: 'own', deleted: { classes: [malhar.class_id] } });
+  assert.equal(del.rejected.length, 1);
+  // Undo a change: just delete it (any role).
+  assert.equal(h.post({ op: 'push', passcode: 'usr', deleted: { sessions: [cancel] } }).sessions.length, 2);
+});
+
 console.log(`\n${passed} passed`);

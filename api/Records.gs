@@ -16,6 +16,7 @@
  *   int       whole number or ''     schedule  "Mon 17:00-18:30, Thu 17:00"
  *   months    "2026-10, 2027-05"     link      https://… or ''
  *   ref       an 8-hex id that must exist in the type named in refs
+ *   ref?      like ref, or '' for none
  *   time      'HH:mm' or ''
  *   enum:a|b  one of the listed values ('' allowed only if listed, as in enum:|a|b)
  */
@@ -52,6 +53,16 @@ const RECORDS_TYPES = {
     tab: 'Covers', key: 'cover_id', label: 'cover', ownerDelete: false, refs: { class_id: 'classes', teacher_id: 'teachers' },
     fields: { date: 'date', start_time: 'time', class_id: 'ref', teacher_id: 'ref', notes: 'longtext' }
   },
+  // A one-off change to the timetable. from_date/from_time name the regular
+  // class it replaces (cancel, move); date/start_time/end_time say when it now
+  // happens (move, extra). student_id is set for an individual student's class.
+  sessions: {
+    tab: 'Sessions', key: 'session_id', label: 'class change', ownerDelete: false, refs: { class_id: 'classes', student_id: 'students' },
+    fields: {
+      change: 'enum:extra|cancel|move', date: 'date', start_time: 'time', end_time: 'time', class_id: 'ref',
+      student_id: 'ref?', from_date: 'date', from_time: 'time', notes: 'longtext'
+    }
+  },
   templates: {
     tab: 'Templates', key: 'template_id', label: 'template', ownerDelete: false,
     fields: { name: 'name', use: 'enum:group|student|teacher', text: 'longtext', sort: 'int' }
@@ -59,7 +70,7 @@ const RECORDS_TYPES = {
 };
 
 /** Apply order matters: a record comes after anything its refs point at. */
-const RECORDS_ORDER = ['classes', 'teachers', 'students', 'payments', 'covers', 'templates'];
+const RECORDS_ORDER = ['classes', 'teachers', 'students', 'payments', 'covers', 'sessions', 'templates'];
 
 // ---------- incoming values ----------
 
@@ -108,7 +119,8 @@ function records_parseValue(kind, v) {
     const s = util_text(v, 5);
     return !s || /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? { value: s } : { error: 'a time is not in HH:mm form' };
   }
-  if (kind === 'ref') {
+  if (kind === 'ref?' && !util_text(v, 8)) return { value: '' };
+  if (kind === 'ref' || kind === 'ref?') {
     const s = util_text(v, 8);
     return UTIL_ID8.test(s) ? { value: s } : { error: 'it points at nothing' };
   }
@@ -244,9 +256,10 @@ function records_apply(tables, parsed, role, now) {
         const used = {};
         tables.students.rows.forEach(function (r) { used[String(sheets_get(tables.students, r, 'class_id'))] = true; });
         tables.covers.rows.forEach(function (r) { used[String(sheets_get(tables.covers, r, 'class_id'))] = true; });
+        tables.sessions.rows.forEach(function (r) { used[String(sheets_get(tables.sessions, r, 'class_id'))] = true; });
         gone.slice().forEach(function (id) {
           if (used[id]) {
-            rejected.push({ type: type, id: id, message: 'A class with students or covers cannot be deleted. Untick "Class is running" to hide it instead.' });
+            rejected.push({ type: type, id: id, message: 'A class with students, covers or class changes cannot be deleted. Untick "Class is running" to hide it instead.' });
             gone.splice(gone.indexOf(id), 1);
           }
         });
@@ -257,6 +270,11 @@ function records_apply(tables, parsed, role, now) {
         const before = pay.rows.length;
         pay.rows = pay.rows.filter(function (r) { return gone.indexOf(String(sheets_get(pay, r, 'student_id'))) < 0; });
         if (pay.rows.length !== before) pay.dirty = true;
+        // ...and their extra or changed classes.
+        const ses = tables.sessions;
+        const n = ses.rows.length;
+        ses.rows = ses.rows.filter(function (r) { return gone.indexOf(String(sheets_get(ses, r, 'student_id'))) < 0; });
+        if (ses.rows.length !== n) ses.dirty = true;
       }
       const before = table.rows.length;
       table.rows = table.rows.filter(function (r) { return gone.indexOf(String(sheets_get(table, r, spec.key))) < 0; });
@@ -277,7 +295,10 @@ function records_apply(tables, parsed, role, now) {
 
     parsed.items[type].forEach(function (rec) {
       const id = rec[spec.key];
-      const dangling = Object.keys(refIdx).filter(function (field) { return !(rec[field] in refIdx[field]); });
+      const dangling = Object.keys(refIdx).filter(function (field) {
+        if (rec[field] === '' && spec.fields[field] === 'ref?') return false;
+        return !(rec[field] in refIdx[field]);
+      });
       if (dangling.length) {
         const what = rec.name ? spec.label + ' ' + rec.name : 'A ' + spec.label;
         rejected.push({ type: type, id: id, message: what + ' was not saved: its ' + dangling.map(function (f) { return RECORDS_TYPES[spec.refs[f]].label; }).join(' and ') + ' no longer exists.' });
@@ -330,6 +351,14 @@ function records_refreshNames(tables) {
     // A deleted teacher keeps their name on old covers.
     if (cn !== undefined && sheets_get(cv, r, 'class_name') !== cn) { sheets_set(cv, r, 'class_name', cn); cv.dirty = true; }
     if (tn !== undefined && sheets_get(cv, r, 'teacher_name') !== tn) { sheets_set(cv, r, 'teacher_name', tn); cv.dirty = true; }
+  });
+  const se = tables.sessions;
+  se.rows.forEach(function (r) {
+    const cn = classNames[String(sheets_get(se, r, 'class_id'))];
+    const sid = String(sheets_get(se, r, 'student_id'));
+    const sn = sid ? (students[sid] ? students[sid].name : undefined) : '';
+    if (cn !== undefined && sheets_get(se, r, 'class_name') !== cn) { sheets_set(se, r, 'class_name', cn); se.dirty = true; }
+    if (sn !== undefined && sheets_get(se, r, 'student_name') !== sn) { sheets_set(se, r, 'student_name', sn); se.dirty = true; }
   });
   const pt = tables.payments;
   pt.rows.forEach(function (r) {

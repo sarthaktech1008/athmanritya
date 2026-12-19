@@ -5,11 +5,12 @@ import { renderClassForm, renderStudentForm, renderPaymentForm, renderTemplates,
 import { renderGroupMessage, renderStudentMessage } from './message.js';
 import { renderTeachers, renderTeacherForm, renderCoverForm } from './teachers.js';
 import { renderCalendar } from './calendar.js';
+import { renderSlot, renderSessionForm } from './sessions.js';
 import { esc } from './format.js';
 
 // The app's version. Small fixes 1.0.1, small features 1.1.0.
 // Shown in the menu; bump it together with CACHE_VERSION in sw.js.
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -59,9 +60,9 @@ function parseHash() {
 }
 
 // Views where she types: a sync never redraws them, and an app update waits.
-const FORM_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'message', 'message-student', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit']);
+const FORM_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'message', 'message-student', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit', 'session', 'session-new']);
 // Views with the fixed Cancel / Save bar at the bottom (instead of the nav).
-const BAR_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit']);
+const BAR_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit', 'session', 'session-new']);
 
 function route() {
   if (!store.getPasscode()) return renderPasscode();
@@ -70,7 +71,7 @@ function route() {
   const { parts, query } = parseHash();
   const [view = 'today', a, b, c] = parts;
   document.body.classList.toggle('in-form', BAR_VIEWS.has(view));
-  const tab = { today: 'today', calendar: 'calendar', fees: 'fees', classes: 'classes', class: 'classes', student: 'classes' }[view] || '';
+  const tab = { today: 'today', calendar: 'calendar', fees: 'fees', classes: 'classes', class: 'classes', student: 'classes', slot: 'calendar' }[view] || '';
   nav.querySelectorAll('a').forEach((x) => x.classList.toggle('active', x.dataset.view === tab));
   closeDrawer();
 
@@ -94,6 +95,9 @@ function route() {
     case 'calendar': return renderCalendar(/^\d{4}-\d{2}$/.test(a || '') ? a : undefined, /^\d{4}-\d{2}-\d{2}$/.test(b || '') ? b : '');
     case 'cover': return renderCoverForm({ classId: a, date: query.get('date'), time: query.get('time') });
     case 'cover-edit': return renderCoverForm({ coverId: a });
+    case 'slot': return renderSlot(query);
+    case 'session-new': return renderSessionForm({ query });
+    case 'session': return renderSessionForm({ id: a });
     case 'template': return renderTemplateForm(a);
     case 'template-new': return renderTemplateForm();
     default: location.replace('#/today'); return undefined;

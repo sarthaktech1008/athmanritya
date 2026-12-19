@@ -16,6 +16,9 @@ const SHEETS_SCHEMA = {
     'paid_on', 'mode', 'notes'].concat(SHEETS_AUDIT),
   'Teachers': ['teacher_id', 'name', 'phone', 'notes'].concat(SHEETS_AUDIT),
   'Covers': ['cover_id', 'date', 'start_time', 'class_id', 'class_name', 'teacher_id', 'teacher_name', 'notes'].concat(SHEETS_AUDIT),
+  // One-off changes to the timetable: an extra class, a cancelled one, or one moved to another day.
+  'Sessions': ['session_id', 'change', 'date', 'start_time', 'end_time', 'class_id', 'class_name', 'student_id',
+    'student_name', 'from_date', 'from_time', 'notes'].concat(SHEETS_AUDIT),
   'Templates': ['template_id', 'name', 'use', 'text', 'sort'].concat(SHEETS_AUDIT)
 };
 
@@ -31,8 +34,8 @@ const SHEETS_FORMATS = {
   '@': ['class_id', 'student_id', 'payment_id', 'template_id', 'name', 'kind', 'schedule', 'place',
         'whatsapp_link', 'months_off', 'notes', 'class_name', 'student_name', 'phone', 'guardian',
         'start_month', 'left_month', 'month', 'address', 'mode', 'use', 'text', 'created_by', 'updated_by',
-        'teacher_id', 'teacher_name', 'cover_id', 'start_time'],
-  'yyyy-mm-dd': ['paid_on', 'date'],
+        'teacher_id', 'teacher_name', 'cover_id', 'start_time', 'session_id', 'change', 'end_time', 'from_time'],
+  'yyyy-mm-dd': ['paid_on', 'date', 'from_date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],
   '#,##0': ['monthly_fee', 'my_share', 'admission_fee', 'amount']
 };
@@ -47,8 +50,15 @@ function sheets_open() {
 /** A tab by name, or a clear error if someone renamed or deleted it. */
 function sheets_tab(ss, name) {
   const sheet = ss.getSheetByName(name);
-  if (!sheet) throw new Error('The "' + name + '" tab is missing from the Spreadsheet. Run setupProject().');
-  return sheet;
+  if (sheet) return sheet;
+  // A tab added in a later version is made on first use, so an update needs no setup run.
+  if (name in SHEETS_SCHEMA && SHEETS_SCHEMA[name].length) {
+    const made = setup_tab(ss, name);
+    setup_headers(made, SHEETS_SCHEMA[name]);
+    setup_formats(made);
+    return made;
+  }
+  throw new Error('The "' + name + '" tab is missing from the Spreadsheet. Run setupProject().');
 }
 
 /**

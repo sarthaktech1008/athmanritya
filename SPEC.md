@@ -26,7 +26,8 @@ What it does, and nothing beyond it:
 | 7 | WhatsApp a class group | Pick a template, fill it in, send it to WhatsApp, and pick the group there |
 | 8 | WhatsApp a student | Opens their own chat with the reminder already typed |
 | 9 | Your share | ABC pays her ₹700 of each ₹1,200 fee. A class's `my_share` shows what she keeps |
-| 11 | Class calendar | A month grid drawn from the weekly timetables (no per-date data). One colour per class, covers marked, "no class" months empty. Tap a day for its classes and "Ask another teacher" |
+| 11 | Class calendar | A month grid drawn from the weekly timetables plus that date's class changes. One colour per class, covers and changed classes marked, "no class" months empty. Tap a day for its classes; tap a class to move it, cancel it or ask another teacher |
+| 12 | Class changes | One date at a time, the weekly timetable untouched: move a class to another day or time, cancel it (with a reason), or add an extra class. Individual students' classes are added this way, one by one. A change can be undone, and a group class change offers "Tell the group" with the message typed |
 | 10 | Alternate teachers | Name and number. "Ask another teacher" hands one class session to them and opens WhatsApp with the request typed. Today shows "Taken by …" |
 
 Out of scope, deliberately: attendance, automated or scheduled messages, the WhatsApp Business API, invoices or receipts, online payments, student logins, Google Calendar.
@@ -99,6 +100,10 @@ At most one payment per student, month and kind. If both phones mark the same mo
 ### Covers
 
 `cover_id`, `date`, `start_time` (blank means every class that day), `class_id`, `teacher_id`, plus `class_name` and `teacher_name` for readability. One class session handed to an alternate teacher. Deleting a teacher keeps their name on old covers.
+
+### Sessions (class changes)
+
+`session_id`, `change` (`extra`, `cancel` or `move`), `date`, `start_time`, `end_time`, `class_id`, `student_id` (an individual student's class, else blank), `from_date`, `from_time`, `notes`, plus `class_name` and `student_name` for readability. `from_*` name the regular class a cancel or move replaces; `date`/`start_time`/`end_time` say when a move or extra happens. Deleting the record undoes the change. Deleting a student deletes their class changes; a class with any cannot be deleted. The tab is created on first sync.
 
 ### Templates
 

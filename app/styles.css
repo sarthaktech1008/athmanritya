@@ -283,9 +283,12 @@ body.in-form .app-main { padding-bottom: calc(100px + env(safe-area-inset-bottom
 .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .dot.covered { background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn); }
 .agenda li { display: grid; gap: 4px; }
-.agenda li { position: relative; }
-.agenda a.ask-cover {
-  position: absolute; right: 8px; bottom: 6px; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px;
-  border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.8rem; font-weight: 700;
-}
-.agenda li:has(.ask-cover) > a:first-child { padding-bottom: 42px; }
+.agenda a { align-items: center; }
+.agenda .what { flex: 1; }
+.agenda .chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+.state-tag { display: inline-block; justify-self: start; margin: 2px 0 0; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.agenda li.off a { background: transparent; border-style: dashed; }
+.agenda li.off .time, .agenda li.off strong { color: var(--muted); text-decoration: line-through; }
+.agenda li.off .state-tag, .slot-facts.off .state-tag { background: var(--line); color: var(--fg); }
+.slot-facts.off strong { text-decoration: line-through; color: var(--muted); }
+.pill.changed { box-shadow: inset 0 0 0 1.5px #fff; outline: 1.5px dashed var(--c); outline-offset: -1px; }
