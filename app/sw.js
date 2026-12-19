@@ -19,6 +19,7 @@ const SHELL = [
   './views.js',
   './forms.js',
   './message.js',
+  './teachers.js',
   './fees.js',
   './format.js',
   './manifest.webmanifest',

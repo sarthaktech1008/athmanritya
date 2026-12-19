@@ -17,7 +17,7 @@ What it does, and nothing beyond it:
 
 | # | Feature | Note |
 | --- | --- | --- |
-| 1 | Classes | Malhar - Odissi dance class, ABC Class Batch 2, CRRI, Individual students. Add more any time |
+| 1 | Classes | Malhar - Odissi dance class (Mon, Thu 5:30 pm, ₹500), ABC Class Batch 2 (Tue, Fri 5:30–6:30 and 6:30–7:30, ₹1,200), CRRI, Individual students. Add more any time |
 | 2 | Class schedule | Weekly slots per class ("Mon 17:00-18:30"). Individual students each have their own slots |
 | 3 | Students per class | Add, edit, mark as left (kept in history), rejoin. Start month per student |
 | 4 | Fee per class | Monthly fee and admission fee per class. A student can have their own fee instead |
@@ -25,6 +25,8 @@ What it does, and nothing beyond it:
 | 6 | Call a student | `tel:` button on every student |
 | 7 | WhatsApp a class group | Pick a template, fill it in, send it to WhatsApp, and pick the group there |
 | 8 | WhatsApp a student | Opens their own chat with the reminder already typed |
+| 9 | Your share | ABC pays her ₹700 of each ₹1,200 fee. A class's `my_share` shows what she keeps |
+| 10 | Alternate teachers | Name and number. "Ask another teacher" hands one class session to them and opens WhatsApp with the request typed. Today shows "Taken by …" |
 
 Out of scope, deliberately: attendance, automated or scheduled messages, the WhatsApp Business API, invoices or receipts, online payments, student logins, Google Calendar.
 
@@ -44,6 +46,7 @@ Five tabs. Row 1 is a frozen header row. Code resolves columns by header name, n
 | `name` | |
 | `kind` | `batch` (a group class with a WhatsApp group) or `individual` (taught at students' homes) |
 | `monthly_fee` | Number, or blank if not set yet |
+| `my_share` | What she keeps per student per month when the venue takes a cut (ABC: 700 of 1200). Blank means the whole fee |
 | `admission_fee` | Number or blank |
 | `schedule` | `Mon 17:00-18:30, Thu 17:00-18:30`. Text, parsed by the app. Blank for `individual` |
 | `place` | Free text |
@@ -88,9 +91,17 @@ One row per student per month paid. Its presence means paid. Removing the row me
 
 At most one payment per student, month and kind. If both phones mark the same month, the endpoint keeps the first.
 
+### Teachers
+
+`teacher_id`, `name`, `phone`, `notes`: alternate teachers.
+
+### Covers
+
+`cover_id`, `date`, `start_time` (blank means every class that day), `class_id`, `teacher_id`, plus `class_name` and `teacher_name` for readability. One class session handed to an alternate teacher. Deleting a teacher keeps their name on old covers.
+
 ### Templates
 
-`template_id`, `name`, `use` (`group` or `student`), `text`, `sort`. Placeholders: `{class}`, `{month}`, `{fee}`, `{name}`, `{months}`, `{due}`.
+`template_id`, `name`, `use` (`group`, `student` or `teacher`), `text`, `sort`. Placeholders: `{class}`, `{month}`, `{fee}`, `{name}`, `{months}`, `{due}`, `{teacher}`, `{date}`, `{time}`, `{place}`.
 
 ### Fees grid (generated, read-only)
 

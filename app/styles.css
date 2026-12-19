@@ -185,7 +185,8 @@ ul.cards, ul.students, ul.fee-list, ul.months, ul.agenda { list-style: none; mar
 .month-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .month-bar h2 { flex: 1; text-align: center; margin: 0; font-size: 1.2rem; }
 .nav-month { width: 48px; padding: 0; font-size: 1.4rem; }
-.totals { display: flex; justify-content: space-around; margin: 12px 0; padding: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; text-align: center; margin: 12px 0; padding: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: 0.9rem; }
+.cover-tag { display: inline-block; justify-self: start; margin-top: 2px; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: 0.8rem; font-weight: 700; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .tabs.three { grid-template-columns: 1fr 1fr 1fr; }
 .tabs button { background: none; color: var(--muted); min-height: 40px; border-radius: 9px; }

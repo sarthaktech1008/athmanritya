@@ -6,3 +6,6 @@ node_modules/
 *.csv
 *.numbers
 *.xlsx
+
+# Group invite links: pushed to Apps Script by clasp, never committed
+api/Private.gs

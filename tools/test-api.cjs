@@ -18,7 +18,11 @@ test('setup seeds four classes and templates, and is idempotent', (h) => {
   assert.equal(res.ok, true);
   assert.deepEqual(res.classes.map((c) => c.name), ['Malhar - Odissi dance class', 'ABC Class Batch 2', 'CRRI', 'Individual students']);
   assert.equal(res.classes[3].kind, 'individual');
-  assert.equal(res.templates.length, 4);
+  assert.equal(res.templates.length, 5);
+  assert.equal(res.classes[0].monthly_fee, 500);
+  assert.equal(res.classes[0].schedule, 'Mon 17:30, Thu 17:30');
+  assert.equal(res.classes[1].my_share, 700);
+  assert.equal(res.classes[2].monthly_fee, '', 'unknown fee stays blank');
   assert.ok(h.sheets['Fees grid']);
 });
 
@@ -136,6 +140,26 @@ test('fees grid: paid, admission, off, due and left', (h) => {
   assert.ok(grid.indexOf(zed) < grid.indexOf(amy), 'studying before left');
 });
 
+test('teachers and covers', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'usr' }).classes[0];
+  const tid = id(), cid = id();
+  let res = h.post({ op: 'push', passcode: 'usr',
+    teachers: [{ teacher_id: tid, name: 'Sub Teacher', phone: '9000000009' }],
+    covers: [{ cover_id: cid, date: '2026-12-21', start_time: '17:30', class_id: cls.class_id, teacher_id: tid, notes: '' }] });
+  assert.deepEqual(res.rejected, []);
+  assert.equal(res.covers[0].date, '2026-12-21');
+  assert.equal(res.covers[0].teacher_name, 'Sub Teacher');
+  assert.deepEqual(col(h.sheets.Covers, 'class_name'), [cls.name]);
+  res = h.post({ op: 'push', passcode: 'usr', covers: [{ cover_id: id(), date: '2026-12-22', start_time: '', class_id: cls.class_id, teacher_id: 'deadbeef' }] });
+  assert.match(res.rejected[0].message, /teacher no longer exists/);
+  // Deleting the teacher keeps the old cover readable.
+  res = h.post({ op: 'push', passcode: 'usr', deleted: { teachers: [tid] } });
+  assert.equal(res.teachers.length, 0);
+  assert.equal(res.covers[0].teacher_name, 'Sub Teacher');
+  res = h.post({ op: 'push', passcode: 'usr', deleted: { covers: [cid] } });
+  assert.equal(res.covers.length, 0);
+});
+
 test('migration from an _import tab', (h) => {
   const imp = h.makeSheet('_import');
   // Dates made inside the sandbox, as Sheets would hand them to Apps Script.
@@ -163,9 +187,15 @@ test('migration from an _import tab', (h) => {
   assert.equal(cn(by['Kid Five']), 'New Batch');
   assert.equal(by['Kid Two'].start_month, '2026-08');
   assert.equal(by['Kid Three'].start_month, '2026-07');
-  assert.equal(res.payments.length, 6);
+  // 6 from the sheet + October (missing column, everyone paid) for all 5 students.
+  assert.equal(res.payments.length, 11);
+  const oct = res.payments.filter((p) => p.month === '2026-10');
+  assert.equal(oct.length, 5);
   assert.equal(res.payments.filter((p) => p.kind === 'admission').length, 1);
-  assert.equal(res.payments.every((p) => p.amount === ''), true, 'unknown amounts stay blank, not 0');
+  assert.equal(res.payments.find((p) => p.kind === 'admission').amount, '', 'unknown admission amount stays blank, not 0');
+  const one = res.payments.find((p) => p.student_id === by['Kid One'].student_id && p.month === '2026-07');
+  assert.equal(one.amount, 500, 'paid months take the class fee');
+  assert.equal(res.payments.find((p) => p.student_id === by['Kid Five'].student_id && p.month === '2026-10').amount, '', 'a new class has no fee yet');
   assert.ok(h.ctx._warnings.some((w) => /\?\?/.test(w)));
   assert.throws(() => h.ctx.migrate_run(), /runs once/);
 });

@@ -12,11 +12,19 @@
  * name in column A, and under each month "paid" or "admission" (any case,
  * stray spaces ignored). Anything else in a month cell is reported and skipped.
  *
+ * A "paid" month is recorded at the class's monthly fee (setupProject sets the
+ * fees first); an admission's amount is unknown and stays blank.
+ *
+ * MIGRATE_ALL_PAID lists months the sheet has no column for although everyone
+ * paid (October 2026 was left out by mistake): every student enrolled by then
+ * gets that month marked paid.
+ *
  * A class name matches the app's classes by prefix ("Malhar" -> "Malhar - Odissi
  * dance class"); one that matches nothing becomes a new class.
  */
 
 const MIGRATE_TAB = '_import';
+const MIGRATE_ALL_PAID = ['2026-10'];
 
 function migrate_run() {
   const ss = sheets_open();
@@ -71,9 +79,16 @@ function migrate_run() {
         return;
       }
       if (cell === 'admission' && !start) start = m.ym;
-      pays.push({ payment_id: util_shortId(), student_id: sid, month: m.ym, kind: cell === 'admission' ? 'admission' : 'fee', amount: '', paid_on: '', mode: '', notes: '' });
+      const adm = cell === 'admission';
+      pays.push({ payment_id: util_shortId(), student_id: sid, month: m.ym, kind: adm ? 'admission' : 'fee', amount: adm ? '' : cls.monthly_fee, paid_on: '', mode: '', notes: 'imported' });
     });
-    req.students.push({ student_id: sid, name: name, class_id: cls.class_id, start_month: start || months[0].ym });
+    start = start || months[0].ym;
+    MIGRATE_ALL_PAID.forEach(function (ym) {
+      const inSheet = months.some(function (m) { return m.ym === ym; });
+      if (inSheet || ym < start) return;
+      pays.push({ payment_id: util_shortId(), student_id: sid, month: ym, kind: 'fee', amount: cls.monthly_fee, paid_on: '', mode: '', notes: 'imported: missing from the sheet, everyone paid' });
+    });
+    req.students.push({ student_id: sid, name: name, class_id: cls.class_id, start_month: start });
     Array.prototype.push.apply(req.payments, pays);
   });
 
@@ -95,7 +110,7 @@ function migrate_class(heading, existing, req) {
     return found[0];
   }
   if (found.length > 1) throw new Error('"' + heading + '" matches several classes: ' + found.map(function (c) { return c.name; }).join(', '));
-  const c = { class_id: util_shortId(), name: heading, kind: 'batch', active: true, sort: all.length + 1 };
+  const c = { class_id: util_shortId(), name: heading, kind: 'batch', monthly_fee: '', active: true, sort: all.length + 1 };
   req.classes.push(c);
   console.log('"' + heading + '" -> new class');
   return c;

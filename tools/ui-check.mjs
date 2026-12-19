@@ -139,6 +139,23 @@ await snap('templates');
 await go(`#/pay/${studentId}/2026-12/fee`);
 await snap('payment-form');
 
+// Hand a class to an alternate teacher.
+await go(`#/cover/${classId}`);
+await snap('cover-form');
+const coverText = await js(`document.querySelector('textarea[name=text]').value`);
+assert(/Riya/.test(coverText) && /Malhar/.test(coverText) && !/\{/.test(coverText), 'cover message is filled in');
+await js(`document.querySelector('[data-act=save-only]').click()`);
+await sleep(300);
+assert(/taken by another teacher/i.test(await text()), 'class page lists the cover');
+await snap('class-with-cover');
+await waitFor(`document.getElementById('sync-status').textContent === 'All saved'`, 'cover synced');
+const sheet4 = await (await fetch(`${base}/__sheet`)).json();
+assert(sheet4.Covers.some((r) => r.includes('Riya Sub')), 'cover reached the sheet with the teacher name');
+await go('#/teachers');
+await snap('teachers');
+await go('#/fees');
+assert(/your share/i.test(await text()), 'Fees shows your share (ABC keeps part of the fee)');
+
 if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; } else console.log('no page errors');
 ws.close();
 chrome.kill();

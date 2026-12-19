@@ -82,7 +82,7 @@ function readSchedule(form) {
 // ---------- class ----------
 
 export function renderClassForm(id) {
-  const c = id ? store.get('classes', id) : { name: '', kind: 'batch', monthly_fee: '', admission_fee: '', schedule: '', place: '', whatsapp_link: '', months_off: '', active: true, notes: '' };
+  const c = id ? store.get('classes', id) : { name: '', kind: 'batch', monthly_fee: '', my_share: '', admission_fee: '', schedule: '', place: '', whatsapp_link: '', months_off: '', active: true, notes: '' };
   if (!c) return render('<p class="empty">That class is not on this phone.</p>');
   const hasStudents = id && store.studentsOf(id).length > 0;
   let off = monthsOff(c);
@@ -103,6 +103,8 @@ export function renderClassForm(id) {
         <label class="field">Monthly fee <input name="monthly_fee" inputmode="decimal" value="${esc(c.monthly_fee)}" placeholder="₹"></label>
         <label class="field">Admission fee <input name="admission_fee" inputmode="decimal" value="${esc(c.admission_fee)}" placeholder="₹ (optional)"></label>
       </div>
+      <label class="field batch-only">Your share <span class="hint">optional · if the venue keeps part of each fee (e.g. 700 of 1200)</span>
+        <input name="my_share" inputmode="decimal" value="${esc(c.my_share ?? '')}" placeholder="Whole fee is yours"></label>
       <p class="hint individual-only">For individual students, set each student's own fee on the student.</p>
       <div class="batch-only">
         ${scheduleEditor(c.schedule)}
@@ -146,7 +148,9 @@ export function renderClassForm(id) {
       if (!name) return showError(e.target, 'Give the class a name.');
       const monthly = money(f.monthly_fee.value);
       const admission = money(f.admission_fee.value);
-      if (monthly === null || admission === null) return showError(e.target, 'Fees must be numbers, like 1500.');
+      const myShare = f.kind.value === 'batch' ? money(f.my_share.value) : '';
+      if (monthly === null || admission === null || myShare === null) return showError(e.target, 'Fees must be numbers, like 1500.');
+      if (myShare !== '' && monthly !== '' && myShare > monthly) return showError(e.target, 'Your share cannot be more than the monthly fee.');
       const kind = f.kind.value;
       const sched = kind === 'batch' ? readSchedule(e.target) : { value: '' };
       if (sched.error) return showError(e.target, sched.error);
@@ -154,7 +158,7 @@ export function renderClassForm(id) {
       if (link && !/^https:\/\//i.test(link)) return showError(e.target, 'The group link should start with https://');
       const sort = id ? c.sort : Math.max(0, ...store.list('classes').map((x) => Number(x.sort) || 0)) + 1;
       const saved = store.save('classes', {
-        ...c, name, kind, monthly_fee: monthly, admission_fee: admission, schedule: sched.value,
+        ...c, name, kind, monthly_fee: monthly, my_share: myShare, admission_fee: admission, schedule: sched.value,
         place: kind === 'batch' ? f.place.value.trim() : c.place, whatsapp_link: link, months_off: off.join(', '),
         active: id ? f.active.checked : true, sort, notes: f.notes.value.trim(),
       });
@@ -337,7 +341,9 @@ export function renderTemplates() {
     <ul class="cards">${store.listTemplates('group').map(row).join('') || '<li class="empty small">None yet.</li>'}</ul>
     <h3 class="section">For one student</h3>
     <ul class="cards">${store.listTemplates('student').map(row).join('') || '<li class="empty small">None yet.</li>'}</ul>
-    <p class="hint">Words in {curly brackets} are filled in for you: {class}, {month}, {fee}, and for a student {name}, {months} (months due) and {due} (amount due).</p>
+    <h3 class="section">Asking another teacher</h3>
+    <ul class="cards">${store.listTemplates('teacher').map(row).join('') || '<li class="empty small">None yet.</li>'}</ul>
+    <p class="hint">Words in {curly brackets} are filled in for you: {class}, {month}, {fee}; for a student {name}, {months} (months due) and {due} (amount due); for a teacher {teacher}, {date}, {time} and {place}.</p>
   `);
 }
 
@@ -351,9 +357,10 @@ export function renderTemplateForm(id) {
       <label class="field">Name <input name="name" value="${esc(t.name)}" required autocomplete="off" placeholder="e.g. Fee reminder"></label>
       <fieldset class="choice inline"><legend>Sent to</legend>
         <label><input type="radio" name="use" value="group"${t.use !== 'student' ? ' checked' : ''}> A class group</label>
-        <label><input type="radio" name="use" value="student"${t.use === 'student' ? ' checked' : ''}> One student</label></fieldset>
+        <label><input type="radio" name="use" value="student"${t.use === 'student' ? ' checked' : ''}> One student</label>
+        <label><input type="radio" name="use" value="teacher"${t.use === 'teacher' ? ' checked' : ''}> Another teacher</label></fieldset>
       <label class="field">Message <textarea name="text" rows="7" required>${esc(t.text)}</textarea></label>
-      <p class="hint">Fill-ins: {class} {month} {fee} · for one student also {name} {months} {due}</p>
+      <p class="hint">Fill-ins: {class} {month} {fee} · for one student {name} {months} {due} · for a teacher {teacher} {date} {time} {place}</p>
       <p class="form-error error" hidden></p>
       ${formBar()}
     </form>`, {

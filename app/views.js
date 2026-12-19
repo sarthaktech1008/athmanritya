@@ -5,9 +5,10 @@
 import * as store from './store.js';
 import {
   esc, rupees, todayIso, thisMonth, monthAdd, monthRange, monthLabel, monthLong, monthList, dateShort,
-  weekdayOf, weekdayLong, WEEKDAYS, parseSchedule, slotTime, scheduleSummary, telHref,
+  weekdayOf, weekdayLong, WEEKDAYS, parseSchedule, slotTime, scheduleSummary, telHref, addDays, time12, dateLong,
 } from './format.js';
-import { feeFor, statusFor, isPaid, indexPayments, dueMonths, dueAmount, monthsOff, isEnrolled } from './fees.js';
+import { feeFor, statusFor, isPaid, indexPayments, dueMonths, dueAmount, monthsOff, isEnrolled, paidAmount, shareOf, hasShare } from './fees.js';
+import { coverFor, teacherName, coverRow } from './teachers.js';
 
 const main = () => document.getElementById('main');
 
@@ -75,14 +76,17 @@ function classOf(student) {
 
 // ---------- Today ----------
 
-/** Every scheduled slot on a weekday: group classes, and individual students. */
-function slotsOn(day) {
+/** Every scheduled slot on a date: group classes (with any cover), and individual students. */
+function slotsOn(date) {
+  const day = weekdayOf(new Date(`${date}T12:00:00`));
   const now = thisMonth();
   const out = [];
   for (const c of store.listClasses({ includeInactive: false })) {
     if (c.kind !== 'individual') {
       for (const s of parseSchedule(c.schedule)) {
-        if (s.day === day) out.push({ ...s, title: c.name, sub: c.place, href: `#/class/${c.class_id}` });
+        if (s.day !== day) continue;
+        const cover = coverFor(c.class_id, date, s.start);
+        out.push({ ...s, title: c.name, sub: c.place, cover: cover ? teacherName(cover) : '', href: `#/class/${c.class_id}` });
       }
     }
     for (const st of store.studentsOf(c.class_id)) {
@@ -99,20 +103,21 @@ function slotList(slots) {
   return `<ul class="agenda">${slots.map((s) => `
     <li><a href="${s.href}">
       <span class="time">${esc(slotTime(s))}</span>
-      <span class="what"><strong>${esc(s.title)}</strong>${s.sub ? `<span class="hint">${esc(s.sub)}</span>` : ''}</span>
+      <span class="what"><strong>${esc(s.title)}</strong>${s.sub ? `<span class="hint">${esc(s.sub)}</span>` : ''}${s.cover ? `<span class="cover-tag">Taken by ${esc(s.cover)}</span>` : ''}</span>
     </a></li>`).join('')}</ul>`;
 }
 
 /** { paid, due, total, collected, dueAmount } for a class in a month. */
 function classMonthStats(c, month, idx) {
-  const out = { paid: 0, due: 0, total: 0, collected: 0, owed: 0, owedKnown: true };
+  const out = { paid: 0, due: 0, total: 0, collected: 0, share: 0, owed: 0, owedKnown: true };
   for (const s of store.studentsOf(c.class_id)) {
     const { status, payment } = statusFor(s, c, month, idx);
     if (status === 'before' || status === 'after') continue;
     out.total += 1;
     if (isPaid(status)) {
       out.paid += 1;
-      if (payment.amount !== '') out.collected += Number(payment.amount);
+      out.collected += Number(paidAmount(payment, s, c) || 0);
+      out.share += Number(shareOf(payment, s, c) || 0);
     } else if (status === 'due' || status === 'upcoming') {
       out.due += 1;
       const fee = feeFor(s, c);
@@ -124,10 +129,13 @@ function classMonthStats(c, month, idx) {
 }
 
 export function renderToday() {
-  const today = weekdayOf();
+  const todayDate = todayIso();
   const d = new Date();
-  const slots = slotsOn(today);
-  const anySchedule = WEEKDAYS.some((w) => slotsOn(w).length);
+  // This week, Monday to Sunday, as dates.
+  const monday = addDays(todayDate, -((d.getDay() + 6) % 7));
+  const weekDates = WEEKDAYS.map((_, i) => addDays(monday, i));
+  const slots = slotsOn(todayDate);
+  const anySchedule = weekDates.some((w) => slotsOn(w).length);
   const month = thisMonth();
   const idx = indexPayments(store.list('payments'));
   const classes = store.listClasses({ includeInactive: false });
@@ -142,10 +150,10 @@ export function renderToday() {
     </a></li>`;
   }).join('');
 
-  const week = WEEKDAYS.map((w) => {
+  const week = weekDates.map((w) => {
     const list = slotsOn(w);
     if (!list.length) return '';
-    return `<h4 class="${w === today ? 'is-today' : ''}">${weekdayLong(w)}${w === today ? ' · today' : ''}</h4>${slotList(list)}`;
+    return `<h4 class="${w === todayDate ? 'is-today' : ''}">${esc(dateLong(w))}${w === todayDate ? ' · today' : ''}</h4>${slotList(list)}`;
   }).join('');
 
   render(loadingOr(`
@@ -168,6 +176,7 @@ export function renderFees(month = thisMonth(), filter = 'all') {
   const idx = indexPayments(store.list('payments'));
   const classes = store.listClasses({ includeInactive: false });
   let collected = 0;
+  let share = 0;
   let dueCount = 0;
   let paidCount = 0;
 
@@ -177,7 +186,8 @@ export function renderFees(month = thisMonth(), filter = 'all') {
       if (status === 'before' || status === 'after') return '';
       if (isPaid(status)) {
         paidCount += 1;
-        if (payment.amount !== '') collected += Number(payment.amount);
+        collected += Number(paidAmount(payment, s, c) || 0);
+        share += Number(shareOf(payment, s, c) || 0);
       }
       if (status === 'due') dueCount += 1;
       if (filter === 'due' && !(status === 'due' || status === 'upcoming')) return '';
@@ -198,7 +208,7 @@ export function renderFees(month = thisMonth(), filter = 'all') {
     const st = classMonthStats(c, month, idx);
     const off = monthsOff(c).includes(month);
     return `<section class="fee-class" id="c-${c.class_id}">
-      <h3><a href="#/class/${c.class_id}">${esc(c.name)}</a><span class="hint">${off ? 'No class this month' : `${st.paid}/${st.total} paid`}</span></h3>
+      <h3><a href="#/class/${c.class_id}">${esc(c.name)}</a><span class="hint">${off ? 'No class this month' : `${st.paid}/${st.total} paid${hasShare(c) && st.share ? ` · yours ${esc(rupees(st.share))}` : ''}`}</span></h3>
       <ul class="fee-list">${rows}</ul>
     </section>`;
   }).join('');
@@ -211,7 +221,12 @@ export function renderFees(month = thisMonth(), filter = 'all') {
       <button type="button" class="secondary nav-month" data-month="${monthAdd(month, 1)}" aria-label="Next month">›</button>
     </div>
     ${month !== thisMonth() ? `<p class="center"><button type="button" class="link" data-month="${thisMonth()}">Back to ${esc(monthLabel(thisMonth()))}</button></p>` : ''}
-    <p class="totals"><span><strong>${paidCount}</strong> paid${collected ? ` · ${esc(rupees(collected))}` : ''}</span><span><strong class="${dueCount ? 'due-text' : ''}">${dueCount}</strong> due</span></p>
+    <div class="totals">
+      <span><strong>${paidCount}</strong> paid</span>
+      <span><strong class="${dueCount ? 'due-text' : ''}">${dueCount}</strong> due</span>
+      <span>Collected<br><strong>${esc(rupees(collected) || '₹0')}</strong></span>
+      ${classes.some(hasShare) ? `<span>Your share<br><strong class="ok-text">${esc(rupees(share) || '₹0')}</strong></span>` : ''}
+    </div>
     <div class="tabs three" role="tablist">${tab('all', 'All')}${tab('due', 'Due')}${tab('paid', 'Paid')}</div>
     ${sections || `<p class="empty">${filter === 'all' ? 'No students in this month.' : filter === 'due' ? 'Nobody owes for this month. 🎉' : 'Nobody has paid for this month yet.'}</p>`}
   `), {
@@ -283,14 +298,16 @@ export function renderClass(id) {
     <div class="facts">
       ${individual ? '<p>Taught at each student’s home. Timings are on each student.</p>' : `<p>${esc(scheduleSummary(c.schedule) || 'No timings yet')}</p>`}
       ${c.place ? `<p>📍 ${esc(c.place)}</p>` : ''}
-      <p>Fee: <strong>${c.monthly_fee !== '' ? `${esc(rupees(c.monthly_fee))}/month` : 'not set'}</strong>${c.admission_fee !== '' ? ` · Admission ${esc(rupees(c.admission_fee))}` : ''}</p>
+      <p>Fee: <strong>${c.monthly_fee !== '' ? `${esc(rupees(c.monthly_fee))}/month` : 'not set'}</strong>${hasShare(c) ? ` · <span class="ok-text">your share ${esc(rupees(c.my_share))}</span>` : ''}${c.admission_fee !== '' ? ` · Admission ${esc(rupees(c.admission_fee))}` : ''}</p>
       ${off.length ? `<p>No class in ${esc(monthList(off))}</p>` : ''}
       ${c.notes ? `<p class="notes">${esc(c.notes)}</p>` : ''}
     </div>
     <div class="actions two">
       ${individual ? '' : `<a class="button" href="#/message/${id}">💬 Message group</a>`}
+      ${individual ? '' : `<a class="button secondary" href="#/cover/${id}">🙋 Ask another teacher</a>`}
       <a class="button secondary" href="#/class-edit/${id}">Edit class</a>
     </div>
+    ${(() => { const cv = store.listCovers({ classId: id, from: todayIso() }); return cv.length ? `<h3 class="section">Taken by another teacher</h3><ul class="students">${cv.map(coverRow).join('')}</ul>` : ''; })()}
     <div class="page-head"><h3 class="section">Students (${current.length})</h3><a class="button secondary small" href="#/student-new/${id}">+ Add student</a></div>
     <ul class="students">${current.map(row).join('') || '<li class="empty small">No students yet.</li>'}</ul>
     ${past.length ? `<details class="past"><summary>Past students (${past.length})</summary><ul class="students">${past.map((s) => `

@@ -1,6 +1,6 @@
 {
-  "name": "Dance Classes",
-  "short_name": "Classes",
+  "name": "Athmanritya",
+  "short_name": "Athmanritya",
   "description": "Classes, students and monthly fees.",
   "id": "./",
   "start_url": "./#/today",

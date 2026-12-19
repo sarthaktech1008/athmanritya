@@ -77,6 +77,24 @@ export function dateShort(iso) {
   return y === todayIso().slice(0, 4) ? s : `${s} ${y}`;
 }
 
+/** "2026-12-19" + n days. */
+export function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return todayIso(new Date(y, m - 1, d + n));
+}
+
+/** "Mon" for a date ISO string. */
+export function weekdayOfIso(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return weekdayOf(new Date(y, m - 1, d));
+}
+
+/** "2026-12-21" -> "Monday 21 Dec" */
+export function dateLong(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return '';
+  return `${weekdayLong(weekdayOfIso(iso))} ${dateShort(iso)}`;
+}
+
 /** "Mon" for a Date. */
 export function weekdayOf(d = new Date()) {
   return WEEKDAYS[(d.getDay() + 6) % 7];
@@ -159,11 +177,16 @@ export function waPicker(text) {
 
 /**
  * Fills {placeholders}. A known one with no value (a fee not set yet) becomes
- * empty, and the "()" it leaves behind goes too. Unknown names stay as typed.
+ * empty: the "()" it leaves goes too, and a "Label: {x}" line with nothing
+ * after the colon is dropped. Unknown names stay as typed.
  */
 export function fillTemplate(text, values) {
-  return String(text || '')
-    .replace(/\{(\w+)\}/g, (all, k) => (k in values ? String(values[k] ?? '') : all))
-    .replace(/ ?\(\s*\)/g, '')
-    .replace(/ {2,}/g, ' ');
+  const blank = (k) => k in values && (values[k] === '' || values[k] === null || values[k] === undefined);
+  return String(text || '').split('\n')
+    .filter((line) => !(/:\s*\{(\w+)\}\s*$/.test(line) && blank(/\{(\w+)\}\s*$/.exec(line)[1])))
+    .map((line) => line
+      .replace(/\{(\w+)\}/g, (all, k) => (k in values ? String(values[k] ?? '') : all))
+      .replace(/ ?\(\s*\)/g, '')
+      .replace(/ {2,}/g, ' '))
+    .join('\n');
 }

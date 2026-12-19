@@ -8,12 +8,14 @@ const SHEETS_AUDIT = ['created_at', 'created_by', 'updated_at', 'updated_by'];
 
 /** Header names per tab, in the order a fresh sheet gets them. */
 const SHEETS_SCHEMA = {
-  'Classes': ['class_id', 'name', 'kind', 'monthly_fee', 'admission_fee', 'schedule', 'place',
+  'Classes': ['class_id', 'name', 'kind', 'monthly_fee', 'my_share', 'admission_fee', 'schedule', 'place',
     'whatsapp_link', 'months_off', 'active', 'sort', 'notes'].concat(SHEETS_AUDIT),
   'Students': ['student_id', 'name', 'class_id', 'class_name', 'phone', 'guardian', 'start_month',
     'left_month', 'monthly_fee', 'schedule', 'address', 'notes'].concat(SHEETS_AUDIT),
   'Payments': ['payment_id', 'student_id', 'student_name', 'class_name', 'month', 'kind', 'amount',
     'paid_on', 'mode', 'notes'].concat(SHEETS_AUDIT),
+  'Teachers': ['teacher_id', 'name', 'phone', 'notes'].concat(SHEETS_AUDIT),
+  'Covers': ['cover_id', 'date', 'start_time', 'class_id', 'class_name', 'teacher_id', 'teacher_name', 'notes'].concat(SHEETS_AUDIT),
   'Templates': ['template_id', 'name', 'use', 'text', 'sort'].concat(SHEETS_AUDIT)
 };
 
@@ -28,10 +30,11 @@ const SHEETS_TAB_GRID = 'Fees grid';
 const SHEETS_FORMATS = {
   '@': ['class_id', 'student_id', 'payment_id', 'template_id', 'name', 'kind', 'schedule', 'place',
         'whatsapp_link', 'months_off', 'notes', 'class_name', 'student_name', 'phone', 'guardian',
-        'start_month', 'left_month', 'month', 'address', 'mode', 'use', 'text', 'created_by', 'updated_by'],
-  'yyyy-mm-dd': ['paid_on'],
+        'start_month', 'left_month', 'month', 'address', 'mode', 'use', 'text', 'created_by', 'updated_by',
+        'teacher_id', 'teacher_name', 'cover_id', 'start_time'],
+  'yyyy-mm-dd': ['paid_on', 'date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],
-  '#,##0': ['monthly_fee', 'admission_fee', 'amount']
+  '#,##0': ['monthly_fee', 'my_share', 'admission_fee', 'amount']
 };
 
 /** The register Spreadsheet, from the SHEET_ID Script Property. */

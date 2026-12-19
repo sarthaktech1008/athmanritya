@@ -10,8 +10,9 @@
 
 // The Apps Script /exec URL of the ONE long-lived deployment. Never create a
 // second deployment: a new one mints a new URL and the app would silently
-// sync nothing. Update the existing deployment instead (see README).
-export const API_URL = 'PASTE_THE_EXEC_URL_HERE';
+// sync nothing. Update the existing deployment instead:
+//   clasp update-deployment AKfycbyKKgbcaXbUnrWFci75Ml9-Xeoh0DvBP7LDhKTMWVP5PM3DyOHaVgBbSPjHbYBOM1xh -V <n> -d "..."
+export const API_URL = 'https://script.google.com/macros/s/AKfycbyKKgbcaXbUnrWFci75Ml9-Xeoh0DvBP7LDhKTMWVP5PM3DyOHaVgBbSPjHbYBOM1xh/exec';
 
 const PASSCODE_KEY = 'nritya.passcode';
 const ROLE_KEY = 'nritya.role';
@@ -21,6 +22,8 @@ export const TYPES = {
   classes: 'class_id',
   students: 'student_id',
   payments: 'payment_id',
+  teachers: 'teacher_id',
+  covers: 'cover_id',
   templates: 'template_id',
 };
 const TYPE_NAMES = Object.keys(TYPES);
@@ -140,6 +143,15 @@ export function studentsOf(classId) {
 
 export function listTemplates(use) {
   return list('templates').filter((t) => !use || t.use === use).sort(byOrder);
+}
+
+export const listTeachers = () => list('teachers').sort(byName);
+
+/** Covers on or after a date (default: all), soonest first. */
+export function listCovers({ classId, teacherId, from } = {}) {
+  return list('covers')
+    .filter((c) => (!classId || c.class_id === classId) && (!teacherId || c.teacher_id === teacherId) && (!from || c.date >= from))
+    .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 }
 
 export function paymentsOf(studentId) {

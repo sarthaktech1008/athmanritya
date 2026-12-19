@@ -2,7 +2,7 @@
  * setupProject(): run from the editor. Safe to run any number of times.
  *
  * - Creates the register Spreadsheet once, and reuses it after that via SHEET_ID.
- * - Ensures the Classes, Students, Payments and Templates tabs exist, never duplicating.
+ * - Ensures every tab in SHEETS_SCHEMA exists, never duplicating.
  * - Writes missing headers to the right of existing ones. It never reorders
  *   or renames columns, so hand-reordered columns survive a re-run.
  * - Freezes row 1, sets column formats and dropdowns.
@@ -11,12 +11,15 @@
  *   if they are not set yet (read them in Project Settings > Script Properties).
  */
 
-const SETUP_SPREADSHEET_NAME = 'Dance Class Register';
+const SETUP_SPREADSHEET_NAME = 'Athmanritya Register';
 const SETUP_TIMEZONE = 'Asia/Kolkata';
 
+// my_share: what she keeps per student per month when the venue takes a cut
+// (ABC: ₹700 of ₹1,200). Blank means she keeps the whole fee.
 const SETUP_CLASSES = [
-  { name: 'Malhar - Odissi dance class', kind: 'batch' },
-  { name: 'ABC Class Batch 2', kind: 'batch' },
+  { name: 'Malhar - Odissi dance class', kind: 'batch', monthly_fee: 500, schedule: 'Mon 17:30, Thu 17:30' },
+  { name: 'ABC Class Batch 2', kind: 'batch', monthly_fee: 1200, my_share: 700,
+    schedule: 'Tue 17:30-18:30, Tue 18:30-19:30, Fri 17:30-18:30, Fri 18:30-19:30' },
   { name: 'CRRI', kind: 'batch' },
   { name: 'Individual students', kind: 'individual' }
 ];
@@ -29,13 +32,15 @@ const SETUP_TEMPLATES = [
   { name: 'Class reminder', use: 'group',
     text: 'Namaste 🙏\nReminder: {class} class today. Please be on time.' },
   { name: 'Fee reminder', use: 'student',
-    text: 'Namaste 🙏\nA gentle reminder that the dance class fees for {name} are pending for {months} ({due}). Kindly pay at the earliest.\nThank you!' }
+    text: 'Namaste 🙏\nA gentle reminder that the dance class fees for {name} are pending for {months} ({due}). Kindly pay at the earliest.\nThank you!' },
+  { name: 'Take my class', use: 'teacher',
+    text: 'Namaste {teacher} 🙏\nCould you please take my class ({class}) on {date} at {time}?\nPlace: {place}\nPlease let me know. Thank you!' }
 ];
 
 const SETUP_DROPDOWNS = {
   kind: ['batch', 'individual', 'fee', 'admission'],
   mode: ['cash', 'upi', 'other'],
-  use: ['group', 'student']
+  use: ['group', 'student', 'teacher']
 };
 
 function setupProject() {
@@ -50,7 +55,7 @@ function setupProject() {
   });
 
   setup_seed(ss, 'Classes', SETUP_CLASSES.map(function (c, i) {
-    return { class_id: util_shortId(), name: c.name, kind: c.kind, active: true, sort: i + 1 };
+    return Object.assign({ class_id: util_shortId(), active: true, sort: i + 1, whatsapp_link: setup_groupLink(c.name) }, c);
   }));
   setup_seed(ss, 'Templates', SETUP_TEMPLATES.map(function (t, i) {
     return { template_id: util_shortId(), name: t.name, use: t.use, text: t.text, sort: i + 1 };
@@ -67,6 +72,13 @@ function setupProject() {
   // Build the Fees grid once so the tab exists from day one.
   code_sync({}, 'owner');
   console.log('Setup complete: ' + ss.getUrl());
+}
+
+/** A group invite link from api/Private.gs (kept out of git), if that file exists. */
+function setup_groupLink(name) {
+  const links = typeof PRIVATE_GROUP_LINKS === 'undefined' ? {} : PRIVATE_GROUP_LINKS;
+  const key = Object.keys(links).filter(function (k) { return name.toLowerCase().indexOf(k.toLowerCase()) === 0; })[0];
+  return key ? links[key] : '';
 }
 
 /** 16 characters, no look-alikes (0/O, 1/l/I): typed once per phone. */

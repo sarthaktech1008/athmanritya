@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { renderToday, renderFees, renderClasses, renderClass, renderStudent, render } from './views.js';
 import { renderClassForm, renderStudentForm, renderPaymentForm, renderTemplates, renderTemplateForm } from './forms.js';
 import { renderGroupMessage, renderStudentMessage } from './message.js';
+import { renderTeachers, renderTeacherForm, renderCoverForm } from './teachers.js';
 import { esc } from './format.js';
 
 // The app's version. Small fixes 1.0.1, small features 1.1.0.
@@ -57,9 +58,9 @@ function parseHash() {
 }
 
 // Views where she types: a sync never redraws them, and an app update waits.
-const FORM_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'message', 'message-student']);
+const FORM_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'message', 'message-student', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit']);
 // Views with the fixed Cancel / Save bar at the bottom (instead of the nav).
-const BAR_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new']);
+const BAR_VIEWS = new Set(['class-new', 'class-edit', 'student-new', 'student-edit', 'pay', 'template', 'template-new', 'teacher-new', 'teacher-edit', 'cover', 'cover-edit']);
 
 function route() {
   if (!store.getPasscode()) return renderPasscode();
@@ -86,6 +87,11 @@ function route() {
     case 'message': return renderGroupMessage(a, query);
     case 'message-student': return renderStudentMessage(a, query);
     case 'templates': return renderTemplates();
+    case 'teachers': return renderTeachers();
+    case 'teacher-new': return renderTeacherForm();
+    case 'teacher-edit': return renderTeacherForm(a);
+    case 'cover': return renderCoverForm({ classId: a });
+    case 'cover-edit': return renderCoverForm({ coverId: a });
     case 'template': return renderTemplateForm(a);
     case 'template-new': return renderTemplateForm();
     default: location.replace('#/today'); return undefined;

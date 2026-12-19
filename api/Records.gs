@@ -15,40 +15,51 @@
  *   date      'yyyy-MM-dd' or ''     bool      true / false
  *   int       whole number or ''     schedule  "Mon 17:00-18:30, Thu 17:00"
  *   months    "2026-10, 2027-05"     link      https://… or ''
- *   ref       an 8-hex id
+ *   ref       an 8-hex id that must exist in the type named in refs
+ *   time      'HH:mm' or ''
  *   enum:a|b  one of the listed values ('' allowed only if listed, as in enum:|a|b)
  */
 const RECORDS_TYPES = {
   classes: {
     tab: 'Classes', key: 'class_id', label: 'class', ownerDelete: true,
     fields: {
-      name: 'name', kind: 'enum:batch|individual', monthly_fee: 'money', admission_fee: 'money',
+      name: 'name', kind: 'enum:batch|individual', monthly_fee: 'money', my_share: 'money', admission_fee: 'money',
       schedule: 'schedule', place: 'text', whatsapp_link: 'link', months_off: 'months',
       active: 'bool', sort: 'int', notes: 'longtext'
     }
   },
   students: {
-    tab: 'Students', key: 'student_id', label: 'student', ownerDelete: true,
+    tab: 'Students', key: 'student_id', label: 'student', ownerDelete: true, refs: { class_id: 'classes' },
     fields: {
       name: 'name', class_id: 'ref', phone: 'text', guardian: 'text', start_month: 'month!',
       left_month: 'month', monthly_fee: 'money', schedule: 'schedule', address: 'text', notes: 'longtext'
     }
   },
   payments: {
-    tab: 'Payments', key: 'payment_id', label: 'payment', ownerDelete: false,
+    tab: 'Payments', key: 'payment_id', label: 'payment', ownerDelete: false, refs: { student_id: 'students' },
     fields: {
       student_id: 'ref', month: 'month!', kind: 'enum:fee|admission', amount: 'money',
       paid_on: 'date', mode: 'enum:|cash|upi|other', notes: 'longtext'
     }
   },
+  // Alternate teachers who take a class when she can't.
+  teachers: {
+    tab: 'Teachers', key: 'teacher_id', label: 'teacher', ownerDelete: false,
+    fields: { name: 'name', phone: 'text', notes: 'longtext' }
+  },
+  // One class session handed to an alternate teacher.
+  covers: {
+    tab: 'Covers', key: 'cover_id', label: 'cover', ownerDelete: false, refs: { class_id: 'classes', teacher_id: 'teachers' },
+    fields: { date: 'date', start_time: 'time', class_id: 'ref', teacher_id: 'ref', notes: 'longtext' }
+  },
   templates: {
     tab: 'Templates', key: 'template_id', label: 'template', ownerDelete: false,
-    fields: { name: 'name', use: 'enum:group|student', text: 'longtext', sort: 'int' }
+    fields: { name: 'name', use: 'enum:group|student|teacher', text: 'longtext', sort: 'int' }
   }
 };
 
-/** Apply order matters: students need their class, payments their student. */
-const RECORDS_ORDER = ['classes', 'students', 'payments', 'templates'];
+/** Apply order matters: a record comes after anything its refs point at. */
+const RECORDS_ORDER = ['classes', 'teachers', 'students', 'payments', 'covers', 'templates'];
 
 // ---------- incoming values ----------
 
@@ -92,6 +103,10 @@ function records_parseValue(kind, v) {
   if (kind === 'link') {
     const s = util_text(v, 500);
     return !s || /^https:\/\/\S+$/i.test(s) ? { value: s } : { error: 'the link must start with https://' };
+  }
+  if (kind === 'time') {
+    const s = util_text(v, 5);
+    return !s || /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? { value: s } : { error: 'a time is not in HH:mm form' };
   }
   if (kind === 'ref') {
     const s = util_text(v, 8);
@@ -228,9 +243,10 @@ function records_apply(tables, parsed, role, now) {
         // Never orphan students: refuse to delete a class that still has any.
         const used = {};
         tables.students.rows.forEach(function (r) { used[String(sheets_get(tables.students, r, 'class_id'))] = true; });
+        tables.covers.rows.forEach(function (r) { used[String(sheets_get(tables.covers, r, 'class_id'))] = true; });
         gone.slice().forEach(function (id) {
           if (used[id]) {
-            rejected.push({ type: type, id: id, message: 'A class with students cannot be deleted. Move or delete its students first.' });
+            rejected.push({ type: type, id: id, message: 'A class with students or covers cannot be deleted. Untick "Class is running" to hide it instead.' });
             gone.splice(gone.indexOf(id), 1);
           }
         });
@@ -248,8 +264,8 @@ function records_apply(tables, parsed, role, now) {
     }
 
     let idx = records_index(type, table);
-    const classIdx = type === 'students' ? records_index('classes', tables.classes) : null;
-    const studentIdx = type === 'payments' ? records_index('students', tables.students) : null;
+    const refIdx = {};
+    Object.keys(spec.refs || {}).forEach(function (field) { refIdx[field] = records_index(spec.refs[field], tables[spec.refs[field]]); });
     // One payment per student, month and kind: the first one stays.
     const payKey = function (r) { return [r.student_id, r.month, r.kind].join('|'); };
     const payIdx = {};
@@ -261,12 +277,10 @@ function records_apply(tables, parsed, role, now) {
 
     parsed.items[type].forEach(function (rec) {
       const id = rec[spec.key];
-      if (classIdx && !(rec.class_id in classIdx)) {
-        rejected.push({ type: type, id: id, message: 'Not saved, ' + rec.name + ': their class no longer exists.' });
-        return;
-      }
-      if (studentIdx && !(rec.student_id in studentIdx)) {
-        rejected.push({ type: type, id: id, message: 'A payment was not saved: its student no longer exists.' });
+      const dangling = Object.keys(refIdx).filter(function (field) { return !(rec[field] in refIdx[field]); });
+      if (dangling.length) {
+        const what = rec.name ? spec.label + ' ' + rec.name : 'A ' + spec.label;
+        rejected.push({ type: type, id: id, message: what + ' was not saved: its ' + dangling.map(function (f) { return RECORDS_TYPES[spec.refs[f]].label; }).join(' and ') + ' no longer exists.' });
         return;
       }
       let i = idx[id];
@@ -307,6 +321,16 @@ function records_refreshNames(tables) {
     if (sheets_get(st, r, 'class_name') !== cn) { sheets_set(st, r, 'class_name', cn); st.dirty = true; }
     students[String(sheets_get(st, r, 'student_id'))] = { name: sheets_get(st, r, 'name'), cls: cn };
   });
+  const teachers = {};
+  tables.teachers.rows.forEach(function (r) { teachers[String(sheets_get(tables.teachers, r, 'teacher_id'))] = sheets_get(tables.teachers, r, 'name'); });
+  const cv = tables.covers;
+  cv.rows.forEach(function (r) {
+    const cn = classNames[String(sheets_get(cv, r, 'class_id'))];
+    const tn = teachers[String(sheets_get(cv, r, 'teacher_id'))];
+    // A deleted teacher keeps their name on old covers.
+    if (cn !== undefined && sheets_get(cv, r, 'class_name') !== cn) { sheets_set(cv, r, 'class_name', cn); cv.dirty = true; }
+    if (tn !== undefined && sheets_get(cv, r, 'teacher_name') !== tn) { sheets_set(cv, r, 'teacher_name', tn); cv.dirty = true; }
+  });
   const pt = tables.payments;
   pt.rows.forEach(function (r) {
     const s = students[String(sheets_get(pt, r, 'student_id'))] || { name: sheets_get(pt, r, 'student_name'), cls: sheets_get(pt, r, 'class_name') };
@@ -336,6 +360,7 @@ function records_cellOut(kind, v, tz) {
   if (kind === 'int') return util_numberCell(v);
   if (kind === 'bool') return util_boolCell(v);
   if (kind === 'date') return util_isoDate(v, tz);
+  if (kind === 'time') return v instanceof Date ? Utilities.formatDate(v, tz, 'HH:mm') : String(v || '').trim();
   if (kind === 'month' || kind === 'month!') return util_monthCell(v, tz);
   if (kind === 'schedule') { const s = util_schedule(v); return s === null ? String(v) : s; }
   if (kind === 'months') { const s = util_months(v); return s === null ? '' : s; }
@@ -356,6 +381,7 @@ function records_toJson(tables, tz) {
         rec[field] = records_cellOut(spec.fields[field], sheets_get(table, row, field), tz);
       });
       rec.updated_at = util_isoTimestamp(sheets_get(table, row, 'updated_at'), tz);
+      if (type === 'covers') rec.teacher_name = String(sheets_get(table, row, 'teacher_name') || '');
       return rec;
     });
   });

@@ -55,7 +55,7 @@ function demo(h) {
   add(ind, 'Home Student', '2026-08', '9000000002', { monthly_fee: 3000, schedule: 'Tue 07:00-08:00, Sat 07:00-08:00', address: 'Saheed Nagar, Bhubaneswar' });
   h.post({ op: 'push', passcode: 'own',
     classes: [
-      { ...a, monthly_fee: 1200, admission_fee: 1000, schedule: 'Wed 17:00-18:30, Sat 16:00-17:30', place: 'Studio, Cuttack', whatsapp_link: 'https://chat.whatsapp.com/demo', months_off: '2026-10' },
-      { ...b, monthly_fee: 1000, schedule: 'Sun 10:00-11:30' }, { ...c, monthly_fee: 1500, schedule: 'Tue 18:00-19:00, Fri 18:00-19:00' }, ind],
-    students, payments });
+      { ...a, admission_fee: 1000, place: 'Studio, Cuttack', whatsapp_link: 'https://chat.whatsapp.com/demo', months_off: '2026-10' },
+      b, { ...c, monthly_fee: 1500, schedule: 'Sat 18:00-19:00' }, ind],
+    students, payments, teachers: [{ teacher_id: id(), name: 'Riya Sub', phone: '9000000003', notes: '' }] });
 }
