@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+.clasprc.json
+
+# Real student and fee data: never commit (the repo is public for Pages)
+*.csv
+*.numbers
+*.xlsx

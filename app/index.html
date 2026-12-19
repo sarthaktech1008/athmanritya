@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a1712">
+  <title>Dance Classes</title>
+  <meta name="application-name" content="Dance Classes">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Dance Classes</h1>
+    <button id="sync-status" type="button" class="sync" aria-live="polite" hidden></button>
+    <button type="button" id="menu-btn" class="menu-btn" aria-controls="drawer" aria-expanded="false" aria-label="Menu" hidden>☰</button>
+  </header>
+  <div id="notices" class="notices" role="alert" hidden></div>
+  <main id="main" class="app-main"></main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <nav id="nav" class="bottom-nav" hidden>
+    <a href="#/today" data-view="today">Today</a>
+    <a href="#/fees" data-view="fees">Fees</a>
+    <a href="#/classes" data-view="classes">Classes</a>
+  </nav>
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="drawer" class="drawer" aria-label="Menu" hidden>
+    <div class="drawer-head">
+      <strong>Dance Classes</strong>
+      <button type="button" class="link drawer-close">Close</button>
+    </div>
+    <a href="#/today">Today</a>
+    <a href="#/fees">Fees</a>
+    <a href="#/fees/now/due" id="menu-due">Who owes fees</a>
+    <a href="#/classes">Classes</a>
+    <a href="#/templates">Message templates</a>
+    <div class="drawer-foot">
+      <span id="role" class="hint"></span>
+      <button type="button" id="sign-out" class="link">Sign out</button>
+    </div>
+  </aside>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

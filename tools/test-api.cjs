@@ -1,0 +1,173 @@
+// Runs the endpoint against the in-memory sheet: node tools/test-api.cjs
+// Uses made-up names only.
+const assert = require('assert/strict');
+const { load } = require('./gas-harness.cjs');
+
+const id = () => require('crypto').randomBytes(4).toString('hex');
+let passed = 0;
+function test(name, fn) {
+  const h = load();
+  try { fn(h); passed++; console.log('ok  ', name); } catch (e) { console.log('FAIL', name); throw e; }
+}
+const header = (sheet) => sheet._grid()[0];
+const col = (sheet, name) => sheet._grid().slice(1).filter((r) => r.some((v) => v !== '')).map((r) => r[header(sheet).indexOf(name)]);
+
+test('setup seeds four classes and templates, and is idempotent', (h) => {
+  h.ctx.setupProject();
+  const res = h.post({ op: 'pull', passcode: 'own' });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.classes.map((c) => c.name), ['Malhar - Odissi dance class', 'ABC Class Batch 2', 'CRRI', 'Individual students']);
+  assert.equal(res.classes[3].kind, 'individual');
+  assert.equal(res.templates.length, 4);
+  assert.ok(h.sheets['Fees grid']);
+});
+
+test('passcodes and roles', (h) => {
+  assert.equal(h.post({ op: 'ping', passcode: 'nope' }).error, 'bad_passcode');
+  assert.equal(h.post({ op: 'ping', passcode: 'own' }).role, 'owner');
+  assert.equal(h.post({ op: 'ping', passcode: 'usr' }).role, 'user');
+  assert.equal(h.post({ op: 'ping', passcode: '' }).error, 'bad_passcode');
+});
+
+test('add a student and a payment; phone survives; names filled in', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'usr' }).classes[0];
+  const sid = id();
+  const res = h.post({ op: 'push', passcode: 'usr',
+    classes: [{ ...cls, monthly_fee: '1,500', schedule: 'mon 5:00 - 6:30, Thu 17:00-18:30' }],
+    students: [{ student_id: sid, name: 'Test Kid', class_id: cls.class_id, phone: '+91 0987654321', start_month: '2026-07' }],
+    payments: [{ payment_id: id(), student_id: sid, month: '2026-07', kind: 'admission', amount: 1500, paid_on: '2026-07-03', mode: 'upi' }] });
+  assert.equal(res.ok, true, res.message);
+  assert.deepEqual(res.rejected, []);
+  const c = res.classes.find((x) => x.class_id === cls.class_id);
+  assert.equal(c.monthly_fee, 1500);
+  assert.equal(c.schedule, 'Mon 05:00-06:30, Thu 17:00-18:30');
+  assert.equal(res.students[0].phone, '+91 0987654321');
+  assert.equal(res.payments[0].paid_on, '2026-07-03');
+  assert.equal(res.payments[0].kind, 'admission');
+  assert.deepEqual(col(h.sheets.Payments, 'student_name'), ['Test Kid']);
+  assert.deepEqual(col(h.sheets.Students, 'class_name'), [cls.name]);
+  assert.deepEqual(col(h.sheets.Students, 'created_by'), ['user']);
+});
+
+test('the same month marked twice keeps one payment', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[0];
+  const sid = id();
+  h.post({ op: 'push', passcode: 'own', students: [{ student_id: sid, name: 'A', class_id: cls.class_id, start_month: '2026-07' }] });
+  h.post({ op: 'push', passcode: 'own', payments: [{ payment_id: id(), student_id: sid, month: '2026-08', kind: 'fee' }] });
+  const res = h.post({ op: 'push', passcode: 'usr', payments: [{ payment_id: id(), student_id: sid, month: '2026-08', kind: 'fee' }] });
+  assert.equal(res.payments.length, 1);
+});
+
+test('user cannot delete a student; owner can, and payments go too', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[0];
+  const sid = id();
+  h.post({ op: 'push', passcode: 'own', students: [{ student_id: sid, name: 'B', class_id: cls.class_id, start_month: '2026-07' }],
+    payments: [{ payment_id: id(), student_id: sid, month: '2026-07', kind: 'fee' }] });
+  let res = h.post({ op: 'push', passcode: 'usr', deleted: { students: [sid] } });
+  assert.equal(res.students.length, 1);
+  assert.match(res.rejected[0].message, /Only the owner/);
+  res = h.post({ op: 'push', passcode: 'own', deleted: { students: [sid] } });
+  assert.equal(res.students.length, 0);
+  assert.equal(res.payments.length, 0);
+});
+
+test('user can remove a payment (undo a mis-tap)', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[0];
+  const sid = id(), pid = id();
+  h.post({ op: 'push', passcode: 'usr', students: [{ student_id: sid, name: 'C', class_id: cls.class_id, start_month: '2026-07' }],
+    payments: [{ payment_id: pid, student_id: sid, month: '2026-07', kind: 'fee' }] });
+  const res = h.post({ op: 'push', passcode: 'usr', deleted: { payments: [pid] } });
+  assert.equal(res.payments.length, 0);
+});
+
+test('a class with students cannot be deleted', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[0];
+  h.post({ op: 'push', passcode: 'own', students: [{ student_id: id(), name: 'D', class_id: cls.class_id, start_month: '2026-07' }] });
+  const res = h.post({ op: 'push', passcode: 'own', deleted: { classes: [cls.class_id] } });
+  assert.equal(res.classes.length, 4);
+  assert.match(res.rejected[0].message, /cannot be deleted/);
+});
+
+test('bad values are rejected with a readable message, good ones in the same push still land', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[0];
+  const res = h.post({ op: 'push', passcode: 'own', students: [
+    { student_id: id(), name: 'Bad', class_id: cls.class_id, start_month: 'July' },
+    { student_id: id(), name: 'Good', class_id: cls.class_id, start_month: '2026-09' },
+    { student_id: id(), name: 'Orphan', class_id: 'deadbeef', start_month: '2026-09' }] });
+  assert.deepEqual(res.students.map((s) => s.name), ['Good']);
+  assert.equal(res.rejected.length, 2);
+});
+
+test('reordered columns and hand-typed rows still work', (h) => {
+  const st = h.sheets.Students;
+  // Swap two header columns by hand (and their empty bodies).
+  const g = st._grid();
+  const a = g[0].indexOf('name'), b = g[0].indexOf('phone');
+  [g[0][a], g[0][b]] = [g[0][b], g[0][a]];
+  // A row typed by hand: name + class_name only.
+  const row = new Array(g[0].length).fill('');
+  row[g[0].indexOf('name')] = 'Typed Kid';
+  row[g[0].indexOf('class_name')] = 'CRRI';
+  row[g[0].indexOf('start_month')] = '2026-11';
+  g.push(row);
+  const res = h.post({ op: 'pull', passcode: 'own' });
+  const s = res.students.find((x) => x.name === 'Typed Kid');
+  assert.ok(s && /^[0-9a-f]{8}$/.test(s.student_id));
+  assert.equal(res.classes.find((c) => c.class_id === s.class_id).name, 'CRRI');
+});
+
+test('fees grid: paid, admission, off, due and left', (h) => {
+  const cls = h.post({ op: 'pull', passcode: 'own' }).classes[1];
+  const s1 = id(), s2 = id();
+  h.post({ op: 'push', passcode: 'own',
+    classes: [{ ...cls, months_off: '2026-08' }],
+    students: [
+      { student_id: s1, name: 'Zed', class_id: cls.class_id, start_month: '2026-06' },
+      { student_id: s2, name: 'Amy', class_id: cls.class_id, start_month: '2026-06', left_month: '2026-07' }],
+    payments: [{ payment_id: id(), student_id: s1, month: '2026-06', kind: 'admission' }, { payment_id: id(), student_id: s1, month: '2026-07', kind: 'fee' }] });
+  const grid = h.sheets['Fees grid']._grid();
+  assert.deepEqual(grid[0].slice(0, 7), ['Class', 'Student', 'Status', 'Months due', 'Jun 2026', 'Jul 2026', 'Aug 2026']);
+  const zed = grid.find((r) => r[1] === 'Zed');
+  const amy = grid.find((r) => r[1] === 'Amy');
+  assert.deepEqual(zed.slice(4, 8), ['admission', 'paid', 'off', '']);
+  assert.deepEqual(amy.slice(4, 7), ['', '', '–']);
+  assert.equal(amy[2], 'left after Jul 2026');
+  assert.equal(amy[3], 2);
+  assert.ok(grid.indexOf(zed) < grid.indexOf(amy), 'studying before left');
+});
+
+test('migration from an _import tab', (h) => {
+  const imp = h.makeSheet('_import');
+  // Dates made inside the sandbox, as Sheets would hand them to Apps Script.
+  const d = (y, m) => require('vm').runInContext(`new Date(${y}, ${m - 1}, 1)`, h.ctx);
+  const rows = [
+    ['Malhar', d(2026, 7), d(2026, 8), d(2026, 9)],
+    ['', '', '', ''], // Fees.xlsx has a blank row under its first heading
+    ['Kid One', 'paid', 'Paid ', ''],
+    ['Kid Two', '', 'admission ', 'paid'],
+    ['Kid Three', '', '', ''],
+    ['', '', '', ''],
+    ['ABC', '', '', ''],
+    ['Kid Four', 'paid', '??', ''],
+    ['', '', '', ''],
+    ['New Batch', '', '', ''],
+    ['Kid Five', '', '', 'paid'],
+  ];
+  imp.getRange(1, 1, rows.length, 4).setValues(rows);
+  h.ctx.migrate_run();
+  const res = h.post({ op: 'pull', passcode: 'own' });
+  const cn = (s) => res.classes.find((c) => c.class_id === s.class_id).name;
+  const by = Object.fromEntries(res.students.map((s) => [s.name, s]));
+  assert.equal(cn(by['Kid One']), 'Malhar - Odissi dance class');
+  assert.equal(cn(by['Kid Four']), 'ABC Class Batch 2');
+  assert.equal(cn(by['Kid Five']), 'New Batch');
+  assert.equal(by['Kid Two'].start_month, '2026-08');
+  assert.equal(by['Kid Three'].start_month, '2026-07');
+  assert.equal(res.payments.length, 6);
+  assert.equal(res.payments.filter((p) => p.kind === 'admission').length, 1);
+  assert.equal(res.payments.every((p) => p.amount === ''), true, 'unknown amounts stay blank, not 0');
+  assert.ok(h.ctx._warnings.some((w) => /\?\?/.test(w)));
+  assert.throws(() => h.ctx.migrate_run(), /runs once/);
+});
+
+console.log(`\n${passed} passed`);
