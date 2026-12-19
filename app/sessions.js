@@ -10,7 +10,7 @@
 
 import * as store from './store.js';
 import { render, toast, slotsOn, stateText } from './views.js';
-import { coverFor, teacherName } from './teachers.js';
+import { coverFor, teacherName, coverDays } from './teachers.js';
 import {
   esc, todayIso, addDays, dateLong, dateShort, time12, slotTime, parseSchedule, waToPerson, telHref,
 } from './format.js';
@@ -95,8 +95,6 @@ export function renderSlot(query) {
   const cls = store.get('classes', s.classId);
   const st = s.studentId ? store.get('students', s.studentId) : null;
   const x = s.session;
-  const past = date < todayIso();
-  const cover = !s.studentId && !s.off ? coverFor(s.classId, date, s.start) : null;
   const tell = s.state ? changeMessage(s) : '';
   const tellBtn = !tell ? '' : st
     ? (st.phone ? `<a class="button secondary" href="${esc(waToPerson(st.phone, tell))}" target="_blank" rel="noopener">💬 Tell ${esc(st.name.split(' ')[0])} on WhatsApp</a>` : '')
@@ -125,9 +123,11 @@ export function renderSlot(query) {
   }
 
   function coverButton() {
-    if (s.studentId || past) return '';
-    if (cover) return `<a class="button secondary" href="#/cover-edit/${cover.cover_id}">🙋 Taken by ${esc(teacherName(cover))}</a>`;
-    return `<a class="button secondary" href="#/cover/${s.classId}?date=${date}&time=${s.start}">🙋 Ask another teacher</a>`;
+    const cv = coverFor(s.classId, date, s.start, { student: !!s.studentId });
+    if (cv) return `<a class="button secondary" href="#/cover-edit/${cv.cover_id}">🙋 Taken by ${esc(teacherName(cv))}${cv.end_date ? ` (${esc(coverDays(cv))})` : ''}</a>`;
+    // An individual student's class can only go in a several-days handover.
+    if (s.studentId) return `<a class="button secondary" href="#/cover/${s.classId}?range=1&date=${date}">🙋 Assign another teacher</a>`;
+    return `<a class="button secondary" href="#/cover/${s.classId}?date=${date}&time=${s.start}">🙋 Assign another teacher</a>`;
   }
 
   render(`

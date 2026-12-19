@@ -276,4 +276,26 @@ test('class changes: extra, cancel, move; the tab is made on first use', (h) => 
   assert.equal(h.post({ op: 'push', passcode: 'usr', deleted: { sessions: [cancel] } }).sessions.length, 2);
 });
 
+test('a teacher for several days: all classes, and a column added on first use', (h) => {
+  // A register from before ranges: Covers has no end_date column.
+  const cv = h.sheets.Covers;
+  const hd = header(cv);
+  const i = hd.indexOf('end_date');
+  cv._grid()[0] = hd.filter((x) => x !== 'end_date').concat(['']);
+  assert.ok(i > 0);
+  const res0 = h.post({ op: 'pull', passcode: 'usr' });
+  assert.ok(header(cv).includes('end_date'), 'end_date column appended');
+  const tid = id(), all = id(), one = id();
+  const res = h.post({ op: 'push', passcode: 'usr',
+    teachers: [{ teacher_id: tid, name: 'Riya Sub', phone: '9000000003' }],
+    covers: [{ cover_id: all, class_id: '', teacher_id: tid, date: '2026-12-22', end_date: '2026-12-28', start_time: '' },
+      { cover_id: one, class_id: res0.classes[0].class_id, teacher_id: tid, date: '2027-01-04', end_date: '', start_time: '17:30' }] });
+  assert.deepEqual(res.rejected, []);
+  const r = res.covers.find((c) => c.cover_id === all);
+  assert.equal(r.class_id, '');
+  assert.equal(r.end_date, '2026-12-28');
+  assert.ok(col(cv, 'class_name').includes('All classes'));
+  assert.equal(res.covers.find((c) => c.cover_id === one).end_date, '');
+});
+
 console.log(`\n${passed} passed`);

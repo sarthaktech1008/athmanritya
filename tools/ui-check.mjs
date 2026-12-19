@@ -234,6 +234,30 @@ await waitFor(`document.getElementById('sync-status').textContent === 'All saved
 const sheet5 = await (await fetch(`${base}/__sheet`)).json();
 assert(sheet5.Sessions.filter((r) => r.some((v) => v === 'move' || v === 'extra')).length === 2, 'the move and the extra class reached the sheet; the undone cancel did not');
 
+// Assign a teacher from the class's own page, and for several days.
+await go('#/calendar/2026-12/2026-12-31');
+await js(`[...document.querySelectorAll('.day-agenda .agenda a')].find(a => /Malhar/.test(a.innerText)).click()`);
+await sleep(300);
+assert(/assign another teacher/i.test(await text()), 'a class page offers Assign another teacher');
+await go('#/calendar/2026-12/2026-12-22');
+await js(`[...document.querySelectorAll('main a')].find(a => /Away for a few days/.test(a.innerText)).click()`);
+await sleep(300);
+assert(await js(`document.querySelector('.segmented a.on').textContent`) === 'Several days', 'several-days form opens from the calendar');
+await js(`(() => { const f = document.querySelector('main form'); f.elements.end_date.value = '2026-12-23'; f.elements.end_date.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const rangeMsg = await js(`document.querySelector('textarea[name=text]').value`);
+assert(/away from Tuesday 22 Dec to Wednesday 23 Dec/.test(rangeMsg) && /ABC/.test(rangeMsg) && /Home Student/.test(rangeMsg), 'message lists every class in those days');
+assert(/\d+ classes in these days/.test(await text()), 'shows how many classes');
+await snap('cover-range');
+await js(`document.querySelector('[data-act=save-only]').click()`);
+await sleep(300);
+assert(/22 Dec → Wednesday 23 Dec/.test(await text()) && /All classes/.test(await text()), 'teachers page lists the handover');
+await go('#/calendar/2026-12/2026-12-22');
+assert((await agenda()).match(/Taken by Riya/g)?.length >= 3, 'every class that day is taken by the teacher');
+await snap('calendar-range');
+await waitFor(`document.getElementById('sync-status').textContent === 'All saved'`, 'handover synced');
+const sheet6 = await (await fetch(`${base}/__sheet`)).json();
+assert(sheet6.Covers.some((r) => r.includes('All classes')), 'handover reached the sheet');
+
 if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; } else console.log('no page errors');
 ws.close();
 chrome.kill();

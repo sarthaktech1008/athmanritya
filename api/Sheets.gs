@@ -15,7 +15,7 @@ const SHEETS_SCHEMA = {
   'Payments': ['payment_id', 'student_id', 'student_name', 'class_name', 'month', 'kind', 'amount',
     'paid_on', 'mode', 'notes'].concat(SHEETS_AUDIT),
   'Teachers': ['teacher_id', 'name', 'phone', 'notes'].concat(SHEETS_AUDIT),
-  'Covers': ['cover_id', 'date', 'start_time', 'class_id', 'class_name', 'teacher_id', 'teacher_name', 'notes'].concat(SHEETS_AUDIT),
+  'Covers': ['cover_id', 'date', 'end_date', 'start_time', 'class_id', 'class_name', 'teacher_id', 'teacher_name', 'notes'].concat(SHEETS_AUDIT),
   // One-off changes to the timetable: an extra class, a cancelled one, or one moved to another day.
   'Sessions': ['session_id', 'change', 'date', 'start_time', 'end_time', 'class_id', 'class_name', 'student_id',
     'student_name', 'from_date', 'from_time', 'notes'].concat(SHEETS_AUDIT),
@@ -35,7 +35,7 @@ const SHEETS_FORMATS = {
         'whatsapp_link', 'months_off', 'notes', 'class_name', 'student_name', 'phone', 'guardian',
         'start_month', 'left_month', 'month', 'address', 'mode', 'use', 'text', 'created_by', 'updated_by',
         'teacher_id', 'teacher_name', 'cover_id', 'start_time', 'session_id', 'change', 'end_time', 'from_time'],
-  'yyyy-mm-dd': ['paid_on', 'date', 'from_date'],
+  'yyyy-mm-dd': ['paid_on', 'date', 'from_date', 'end_date'],
   'yyyy-mm-dd hh:mm:ss': ['created_at', 'updated_at'],
   '#,##0': ['monthly_fee', 'my_share', 'admission_fee', 'amount']
 };
@@ -76,9 +76,21 @@ function sheets_readTable(sheet, required) {
     const name = String(h).trim();
     if (name && !(name in map)) map[name] = i;
   });
-  (required || []).forEach(function (name) {
-    if (!(name in map)) throw new Error('The "' + sheet.getName() + '" tab has no "' + name + '" column. Run setupProject().');
-  });
+  const missing = (required || []).filter(function (name) { return !(name in map); });
+  if (missing.length) {
+    // A column added in a later version is appended on first use (once), so an update needs no setup run.
+    if (!sheets_readTable.adding) {
+      sheets_readTable.adding = true;
+      try {
+        setup_headers(sheet, required);
+        setup_formats(sheet);
+      } finally {
+        sheets_readTable.adding = false;
+      }
+      return sheets_readTable(sheet, required);
+    }
+    throw new Error('The "' + sheet.getName() + '" tab has no "' + missing[0] + '" column. Run setupProject().');
+  }
   // Drop blank rows (left behind when someone clears a row by hand). An unticked
   // checkbox reads as FALSE, and the "active" column has one on every row, so a
   // row holding nothing but FALSE is blank too.

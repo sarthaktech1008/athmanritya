@@ -10,7 +10,7 @@ import { esc } from './format.js';
 
 // The app's version. Small fixes 1.0.1, small features 1.1.0.
 // Shown in the menu; bump it together with CACHE_VERSION in sw.js.
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
@@ -93,7 +93,7 @@ function route() {
     case 'teacher-new': return renderTeacherForm();
     case 'teacher-edit': return renderTeacherForm(a);
     case 'calendar': return renderCalendar(/^\d{4}-\d{2}$/.test(a || '') ? a : undefined, /^\d{4}-\d{2}-\d{2}$/.test(b || '') ? b : '');
-    case 'cover': return renderCoverForm({ classId: a, date: query.get('date'), time: query.get('time') });
+    case 'cover': return renderCoverForm({ classId: a, date: query.get('date'), time: query.get('time'), range: query.get('range') === '1' });
     case 'cover-edit': return renderCoverForm({ coverId: a });
     case 'slot': return renderSlot(query);
     case 'session-new': return renderSessionForm({ query });

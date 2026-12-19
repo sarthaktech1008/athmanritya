@@ -149,9 +149,11 @@ export function listTemplates(use) {
 export const listTeachers = () => list('teachers').sort(byName);
 
 /** Covers on or after a date (default: all), soonest first. */
+/** Covers, by date. A class's list includes "all classes" handovers; from matches a handover still running. */
 export function listCovers({ classId, teacherId, from } = {}) {
   return list('covers')
-    .filter((c) => (!classId || c.class_id === classId) && (!teacherId || c.teacher_id === teacherId) && (!from || c.date >= from))
+    .filter((c) => (!classId || c.class_id === classId || !c.class_id) && (!teacherId || c.teacher_id === teacherId)
+      && (!from || (c.end_date || c.date) >= from))
     .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
 }
 

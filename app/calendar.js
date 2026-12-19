@@ -70,6 +70,7 @@ export function renderCalendar(month = thisMonth(), selected = '') {
         ${cells.join('')}
       </div>
       <div class="legend">${legend}<span class="legend-item"><span class="dot covered"></span>Another teacher</span></div>
+      <p class="center"><a class="link" href="#/cover/all?range=1&date=${selected}">🗓 Away for a few days? Assign a teacher</a></p>
     </div>
     <section class="day-agenda">
       <div class="page-head"><h3 class="section">${esc(dateLong(selected))}${selected === today ? ' · today' : ''}</h3>

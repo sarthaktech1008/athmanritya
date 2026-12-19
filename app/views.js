@@ -129,7 +129,7 @@ export function slotsOn(date) {
   for (const s of out) {
     s.date = date;
     s.off = s.state === 'cancelled' || s.state === 'moved';
-    const cover = !s.studentId && !s.off ? coverFor(s.classId, date, s.start) : null;
+    const cover = !s.off ? coverFor(s.classId, date, s.start, { student: !!s.studentId }) : null;
     s.cover = cover ? teacherName(cover) : '';
     s.href = slotHref(s);
   }
@@ -221,7 +221,7 @@ export function renderToday() {
     <section>
       <div class="page-head"><h3 class="section">Today's classes</h3><a class="button secondary small" href="#/session-new?k=extra&d=${todayDate}">+ Add a class</a></div>
       ${slots.length ? slotList(slots) : `<p class="empty small">${anySchedule ? 'No classes today.' : 'No class timings yet. Add them in each class (Classes → a class → Edit).'}</p>`}
-      ${slots.length ? '<p class="hint">Tap a class to move it, cancel it or ask another teacher.</p>' : ''}
+      ${slots.length ? '<p class="hint">Tap a class to move it, cancel it or give it to another teacher.</p>' : ''}
     </section>
     <section>
       <h3 class="section">Fees · ${esc(monthLong(month))}</h3>
@@ -365,7 +365,7 @@ export function renderClass(id) {
     </div>
     <div class="actions two">
       ${individual ? '' : `<a class="button" href="#/message/${id}">💬 Message group</a>`}
-      ${individual ? '' : `<a class="button secondary" href="#/cover/${id}">🙋 Ask another teacher</a>`}
+      ${individual ? '' : `<a class="button secondary" href="#/cover/${id}">🙋 Assign another teacher</a>`}
       <a class="button secondary" href="#/session-new?k=extra&c=${id}">+ Add a class</a>
       <a class="button secondary" href="#/class-edit/${id}">Edit class</a>
     </div>

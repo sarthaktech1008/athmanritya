@@ -48,10 +48,12 @@ const RECORDS_TYPES = {
     tab: 'Teachers', key: 'teacher_id', label: 'teacher', ownerDelete: false,
     fields: { name: 'name', phone: 'text', notes: 'longtext' }
   },
-  // One class session handed to an alternate teacher.
+  // Classes handed to an alternate teacher: one class (date, start_time), or
+  // every class from date to end_date (away at an event). A blank class_id
+  // with an end_date means all classes.
   covers: {
     tab: 'Covers', key: 'cover_id', label: 'cover', ownerDelete: false, refs: { class_id: 'classes', teacher_id: 'teachers' },
-    fields: { date: 'date', start_time: 'time', class_id: 'ref', teacher_id: 'ref', notes: 'longtext' }
+    fields: { date: 'date', end_date: 'date', start_time: 'time', class_id: 'ref?', teacher_id: 'ref', notes: 'longtext' }
   },
   // A one-off change to the timetable. from_date/from_time name the regular
   // class it replaces (cancel, move); date/start_time/end_time say when it now
@@ -346,7 +348,8 @@ function records_refreshNames(tables) {
   tables.teachers.rows.forEach(function (r) { teachers[String(sheets_get(tables.teachers, r, 'teacher_id'))] = sheets_get(tables.teachers, r, 'name'); });
   const cv = tables.covers;
   cv.rows.forEach(function (r) {
-    const cn = classNames[String(sheets_get(cv, r, 'class_id'))];
+    const cid = String(sheets_get(cv, r, 'class_id'));
+    const cn = cid ? classNames[cid] : 'All classes';
     const tn = teachers[String(sheets_get(cv, r, 'teacher_id'))];
     // A deleted teacher keeps their name on old covers.
     if (cn !== undefined && sheets_get(cv, r, 'class_name') !== cn) { sheets_set(cv, r, 'class_name', cn); cv.dirty = true; }
