@@ -23,7 +23,7 @@ What it does, and nothing beyond it:
 | 4 | Fee per class | Monthly fee and admission fee per class. A student can have their own fee instead |
 | 5 | Monthly fee tracking | The main job. Per student per month: paid or due. One tap to mark paid |
 | 6 | Call a student | `tel:` button on every student |
-| 7 | WhatsApp a class group | Pick a template, fill it in, send it to WhatsApp, and pick the group there |
+| 7 | WhatsApp a class group | Pick a template, fill it in, send it to WhatsApp, and pick the group there. Months are chosen as chips (last month and this one by default, any of the last six). The built-in "Who hasn't paid" message (and `{unpaid}` in any group template) lists unpaid students under "Fees of <month>"; months next to each other with the same people merge into one heading ("Fees of November and December 2026") |
 | 8 | WhatsApp a student | Opens their own chat with the reminder already typed |
 | 9 | Your share | ABC pays her ₹700 of each ₹1,200 fee. A class's `my_share` shows what she keeps |
 | 11 | Class calendar | A month grid drawn from the weekly timetables plus that date's class changes. One colour per class, covers and changed classes marked, "no class" months empty. Tap a day for its classes; tap a class to move it, cancel it or ask another teacher |
@@ -107,7 +107,7 @@ At most one payment per student, month and kind. If both phones mark the same mo
 
 ### Templates
 
-`template_id`, `name`, `use` (`group`, `student` or `teacher`), `text`, `sort`. Placeholders: `{class}`, `{month}`, `{fee}`, `{name}`, `{months}`, `{due}`, `{teacher}`, `{date}`, `{time}`, `{place}`.
+`template_id`, `name`, `use` (`group`, `student` or `teacher`), `text`, `sort`. Placeholders: `{class}`, `{month}` (the chosen months, e.g. "November and December 2026"), `{unpaid}`, `{fee}`, `{name}`, `{months}`, `{due}`, `{teacher}`, `{date}`, `{time}`, `{place}`.
 
 ### Fees grid (generated, read-only)
 

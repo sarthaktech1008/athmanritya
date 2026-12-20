@@ -10,7 +10,7 @@ import { esc } from './format.js';
 
 // The app's version. Small fixes 1.0.1, small features 1.1.0.
 // Shown in the menu; bump it together with CACHE_VERSION in sw.js.
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');

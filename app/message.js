@@ -10,8 +10,8 @@
 
 import * as store from './store.js';
 import { render, toast } from './views.js';
-import { esc, rupees, thisMonth, monthAdd, monthLong, monthList, fillTemplate, waPicker, waToPerson } from './format.js';
-import { feeFor, dueMonths, dueAmount, indexPayments } from './fees.js';
+import { esc, rupees, thisMonth, monthAdd, monthLong, monthList, monthsJoin, monthLabel, fillTemplate, waPicker, waToPerson } from './format.js';
+import { feeFor, dueMonths, dueAmount, indexPayments, statusFor } from './fees.js';
 
 async function copy(text) {
   try {
@@ -23,10 +23,9 @@ async function copy(text) {
   }
 }
 
-function composer({ title, backHref, templates, chosen, values, monthPicker, month, buttons, note, preset }) {
+function composer({ title, backHref, templates, chosen, values, monthChips, buttons, note, preset }) {
   const tpl = preset ? null : templates.find((t) => t.template_id === chosen);
   const text = preset || (tpl ? fillTemplate(tpl.text, values) : '');
-  const months = [-1, 0, 1].map((n) => monthAdd(thisMonth(), n));
   return `
     <a class="back" href="${backHref}">‹ Back</a>
     <h2 class="page-title">${esc(title)}</h2>
@@ -34,8 +33,8 @@ function composer({ title, backHref, templates, chosen, values, monthPicker, mon
       ${templates.map((t) => `<button type="button" class="chip-choice" data-tpl="${t.template_id}" aria-pressed="${t.template_id === chosen}">${esc(t.name)}</button>`).join('')}
       <button type="button" class="chip-choice" data-tpl="" aria-pressed="${!tpl}">Blank</button>
     </div>
-    ${monthPicker ? `<label class="field inline-field">For <select name="month">${months.map((m) => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLong(m))}</option>`).join('')}</select></label>` : ''}
-    <label class="field">Message <span class="hint">edit freely before sending</span><textarea name="text" rows="8">${esc(text)}</textarea></label>
+    ${monthChips || ''}
+    <label class="field">Message <span class="hint">edit freely before sending</span><textarea name="text" rows="${Math.min(22, Math.max(8, text.split('\n').length + 1))}">${esc(text)}</textarea></label>
     <div class="actions">${buttons}</div>
     ${note ? `<p class="hint">${note}</p>` : ''}
     <p class="center"><a href="#/templates">Edit templates</a></p>`;
@@ -47,21 +46,63 @@ function share(text) {
 
 // ---------- to a class group ----------
 
+// The built-in "who hasn't paid" message. {unpaid} also works in any group template.
+const UNPAID_TEMPLATE = {
+  template_id: 'unpaid', name: 'Who hasn’t paid', use: 'group',
+  text: 'Namaste 🙏\nA gentle reminder: these {class} fees are still pending.\n\n{unpaid}\n\nKindly pay at the earliest. Thank you!',
+};
+const MONTH_CHOICES = 6;
+
+/**
+ * Who hasn't paid, month by month, for the chosen months:
+ *   Fees of October 2026
+ *   - Name
+ * Months next to each other with the same people are merged
+ * ("Fees of November and December 2026").
+ */
+export function unpaidLists(c, months, idx = indexPayments(store.list('payments'))) {
+  const students = store.studentsOf(c.class_id);
+  const groups = [];
+  for (const m of [...months].sort()) {
+    const names = students.filter((s) => statusFor(s, c, m, idx).status === 'due').map((s) => s.name);
+    const last = groups[groups.length - 1];
+    if (last && last.names.join('\n') === names.join('\n')) last.months.push(m);
+    else groups.push({ months: [m], names });
+  }
+  return groups;
+}
+
+function unpaidText(c, months) {
+  const groups = unpaidLists(c, months).filter((g) => g.names.length);
+  if (!groups.length) return `Everyone has paid for ${monthsJoin(months)}. Thank you! 🙏`;
+  return groups.map((g) => `Fees of ${monthsJoin(g.months)}\n${g.names.map((n) => `- ${n}`).join('\n')}`).join('\n\n');
+}
+
 export function renderGroupMessage(classId, query) {
   const c = store.get('classes', classId);
   if (!c) return render('<p class="empty">That class is not on this phone.</p>');
-  const templates = store.listTemplates('group');
-  let chosen = query.get('t') ?? templates[0]?.template_id ?? '';
-  let month = query.get('m') || thisMonth();
+  const templates = [UNPAID_TEMPLATE, ...store.listTemplates('group')];
+  let chosen = query.get('t') ?? store.listTemplates('group')[0]?.template_id ?? 'unpaid';
+  // Months to write about: ?m=2026-11,2026-12, else last month and this one.
+  const now = thisMonth();
+  const choices = Array.from({ length: MONTH_CHOICES }, (_, i) => monthAdd(now, i - MONTH_CHOICES + 1));
+  let picked = (query.get('m') || '').split(',').filter((m) => choices.includes(m));
+  if (!picked.length) picked = [monthAdd(now, -1), now];
   // ?text= : a ready message (a class cancelled or moved), until she picks a template.
   let preset = query.get('text') || '';
 
   const draw = () => {
-    const values = { class: c.name, month: monthLong(month), fee: rupees(c.monthly_fee) };
+    const idx = indexPayments(store.list('payments'));
+    const counts = Object.fromEntries(choices.map((m) => [m, store.studentsOf(c.class_id).filter((s) => statusFor(s, c, m, idx).status === 'due').length]));
+    const values = { class: c.name, month: monthsJoin(picked), fee: rupees(c.monthly_fee), unpaid: unpaidText(c, picked) };
+    const monthChips = preset ? '' : `
+      <div class="month-chips"><span class="hint">Months <span class="small">(tap to add or remove)</span></span>
+        <div class="template-chips">${choices.map((m) => `<button type="button" class="chip-choice" data-month="${m}" aria-pressed="${picked.includes(m)}">${esc(monthLabel(m))}${counts[m] ? ` · <span class="count">${counts[m]} unpaid</span>` : ' ✓'}</button>`).join('')}</div>
+      </div>`;
     render(composer({
       title: `Message · ${c.name}`,
       backHref: `#/class/${classId}`,
-      templates, chosen, values, monthPicker: !preset, month, preset,
+      templates, chosen, values, monthChips, preset,
       buttons: `
         <button type="button" data-act="send">Send on WhatsApp</button>
         ${c.whatsapp_link ? '<button type="button" class="secondary" data-act="open-group">Copy, then open the group</button>' : ''}
@@ -69,15 +110,21 @@ export function renderGroupMessage(classId, query) {
       note: `“Send on WhatsApp” opens WhatsApp with the message ready: choose the <strong>${esc(c.name)}</strong> group and press send.${c.whatsapp_link ? '' : ' Add the group’s invite link in Edit class to also open the group directly.'}`,
     }), {
       click: onClick,
-      change(e) {
-        if (e.target.name === 'month') { month = e.target.value; keepEdits = false; draw(); }
-      },
       input(e) { if (e.target.name === 'text') keepEdits = true; },
     });
   };
 
   let keepEdits = false;
   async function onClick(e) {
+    const mb = e.target.closest('[data-month]');
+    if (mb) {
+      if (keepEdits && !confirm('Replace the message you edited?')) return;
+      const m = mb.dataset.month;
+      if (picked.includes(m)) { if (picked.length > 1) picked = picked.filter((x) => x !== m); } else picked = [...picked, m].sort();
+      keepEdits = false;
+      draw();
+      return;
+    }
     const t = e.target.closest('[data-tpl]');
     if (t) {
       if (keepEdits && !confirm('Replace the message you edited?')) return;
@@ -126,7 +173,7 @@ export function renderStudentMessage(studentId, query) {
   const draw = () => render(composer({
     title: `WhatsApp · ${s.name}`,
     backHref: `#/student/${studentId}`,
-    templates, chosen, values, monthPicker: false,
+    templates, chosen, values,
     buttons: `
       ${s.phone ? `<button type="button" data-act="send">Send to ${esc(s.name.split(' ')[0])} on WhatsApp</button>` : `<a class="button secondary" href="#/student-edit/${studentId}">+ Add a phone number first</a>`}
       ${navigator.share ? '<button type="button" class="secondary" data-act="share">Share…</button>' : ''}`,

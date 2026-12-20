@@ -258,6 +258,25 @@ await waitFor(`document.getElementById('sync-status').textContent === 'All saved
 const sheet6 = await (await fetch(`${base}/__sheet`)).json();
 assert(sheet6.Covers.some((r) => r.includes('All classes')), 'handover reached the sheet');
 
+// Fee reminder to a group: who hasn't paid, month by month.
+const abcId = await js(`import('./store.js').then((st) => st.listClasses().find((c) => /^ABC/.test(c.name)).class_id)`);
+await go(`#/class/${abcId}`);
+assert(/remind who hasn’t paid/i.test(await text()), 'class page offers the unpaid reminder');
+await go(`#/message/${abcId}?t=unpaid&m=2026-10,2026-11`);
+let umsg = await js(`document.querySelector('textarea[name=text]').value`);
+assert(/Fees of October and November 2026\n- Esha Sample/.test(umsg), 'same people in next months are merged');
+assert(!/Diya Demo/.test(umsg.split('Fees of')[1] || ''), 'paid student not listed');
+await js(`document.querySelector('[data-month="2026-12"]').click()`);
+await sleep(200);
+umsg = await js(`document.querySelector('textarea[name=text]').value`);
+assert(/Fees of December 2026\n(- .*\n)*- Diya Demo/.test(umsg) || /Fees of December 2026[\s\S]*Diya Demo/.test(umsg), 'adding December lists who owes December');
+await snap('unpaid-message');
+await js(`document.querySelector('[data-month="2026-10"]').click()`);
+await sleep(200);
+assert(!/October/.test(await js(`document.querySelector('textarea[name=text]').value`)), 'removing a month takes it out');
+await go('#/fees/2026-12');
+assert(/remind the group who hasn’t paid/i.test(await text()), 'Fees page offers the group reminder');
+
 if (errors.length) { console.log('PAGE ERRORS:\n' + errors.join('\n')); process.exitCode = 1; } else console.log('no page errors');
 ws.close();
 chrome.kill();

@@ -360,7 +360,7 @@ export function renderTemplateForm(id) {
         <label><input type="radio" name="use" value="student"${t.use === 'student' ? ' checked' : ''}> One student</label>
         <label><input type="radio" name="use" value="teacher"${t.use === 'teacher' ? ' checked' : ''}> Another teacher</label></fieldset>
       <label class="field">Message <textarea name="text" rows="7" required>${esc(t.text)}</textarea></label>
-      <p class="hint">Fill-ins: {class} {month} {fee} · for one student {name} {months} {due} · for a teacher {teacher} {date} {time} {place}</p>
+      <p class="hint">Fill-ins: {class} {month} {fee} {unpaid} (who hasn’t paid, month by month) · for one student {name} {months} {due} · for a teacher {teacher} {date} {time} {place}</p>
       <p class="form-error error" hidden></p>
       ${formBar()}
     </form>`, {

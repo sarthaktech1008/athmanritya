@@ -271,6 +271,7 @@ export function renderFees(month = thisMonth(), filter = 'all') {
     return `<section class="fee-class" id="c-${c.class_id}">
       <h3><a href="#/class/${c.class_id}">${esc(c.name)}</a><span class="hint">${off ? 'No class this month' : `${st.paid}/${st.total} paid${hasShare(c) && st.share ? ` · yours ${esc(rupees(st.share))}` : ''}`}</span></h3>
       <ul class="fee-list">${rows}</ul>
+      ${c.kind !== 'individual' && st.due ? `<p class="remind"><a class="button secondary small" href="#/message/${c.class_id}?t=unpaid&m=${monthAdd(month, -1)},${month}">📣 Remind the group who hasn’t paid</a></p>` : ''}
     </section>`;
   }).join('');
 
@@ -365,6 +366,7 @@ export function renderClass(id) {
     </div>
     <div class="actions two">
       ${individual ? '' : `<a class="button" href="#/message/${id}">💬 Message group</a>`}
+      ${individual || !current.some((s) => dueMonths(s, c, idx).length) ? '' : `<a class="button secondary" href="#/message/${id}?t=unpaid">📣 Remind who hasn’t paid</a>`}
       ${individual ? '' : `<a class="button secondary" href="#/cover/${id}">🙋 Assign another teacher</a>`}
       <a class="button secondary" href="#/session-new?k=extra&c=${id}">+ Add a class</a>
       <a class="button secondary" href="#/class-edit/${id}">Edit class</a>

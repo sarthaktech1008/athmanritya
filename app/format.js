@@ -54,6 +54,16 @@ export function monthLong(ym) {
   return isMonth(ym) ? `${MONTHS_LONG[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : '';
 }
 
+/** ["2026-11","2026-12"] -> "November and December 2026"; across years "December 2026 and January 2027". */
+export function monthsJoin(list) {
+  const sorted = [...list].sort();
+  if (!sorted.length) return '';
+  const sameYear = new Set(sorted.map((m) => m.slice(0, 4))).size === 1;
+  const names = sorted.map((m) => (sameYear ? MONTHS_LONG[Number(m.slice(5, 7)) - 1] : monthLong(m)));
+  const text = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return sameYear ? `${text} ${sorted[0].slice(0, 4)}` : text;
+}
+
 /** ["2026-07","2026-08","2026-09","2026-11"] -> "Jul–Sep, Nov 2026" style, short and readable. */
 export function monthList(list) {
   if (!list.length) return '';
